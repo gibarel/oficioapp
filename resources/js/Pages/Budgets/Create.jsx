@@ -22,6 +22,15 @@ export default function Create({ auth, works = [], clients = [], resources = [] 
     const dateLocaleMap = { es: 'es-AR', pt: 'pt-BR', en: 'en-US' };
     const currentDateLocale = dateLocaleMap[locale] || 'es-AR';
 
+    const typeLabels = {
+        material: 'Material',
+        labor: 'Mano de Obra',
+        asset: 'Herramienta / Equipo',
+        tool: 'Herramienta / Equipo',
+        service: 'Servicio',
+        extra: 'Extra',
+    };
+
     const computeWorkUnitPrice = (work, excludedIds = []) => {
         if (!work) return 0;
         if (work.calculation_method === 'simple' || !Array.isArray(work.resources) || work.resources.length === 0) {
@@ -118,12 +127,11 @@ export default function Create({ auth, works = [], clients = [], resources = [] 
         if (!res) return;
 
         const unitPrice = Number(res.unit_value ?? res.hourly_depreciation_rate ?? 0);
-        const resType = res.type === 'material' ? 'material' : 'material';
 
         const newItem = {
             work_id: null,
             resource_id: res.id,
-            resource_type: resType,
+            resource_type: res.type || 'extra',
             description: res.name,
             calculation_method: 'simple',
             excluded_resource_ids: [],
@@ -312,18 +320,19 @@ export default function Create({ auth, works = [], clients = [], resources = [] 
                                     defaultValue=""
                                     className="w-full sm:w-auto rounded-xl border-slate-200 focus:border-slate-900 focus:ring-slate-900 text-sm py-2 px-3 bg-indigo-50/60 font-medium text-indigo-900 cursor-pointer"
                                 >
-                                    <option value="" disabled>+ Agregar Material / Insumo</option>
+                                    <option value="" disabled>+ Agregar Insumo / Recurso</option>
                                     {Array.isArray(resources) && resources.length > 0 ? (
                                         resources.map((r) => {
                                             const price = Number(r.unit_value ?? r.hourly_depreciation_rate ?? 0);
+                                            const tipoLabel = typeLabels[r.type] || r.type || 'Insumo';
                                             return (
                                                 <option key={r.id} value={r.id}>
-                                                    {r.name} ({r.unit || 'u.'}) - ${price.toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                    [{tipoLabel}] {r.name} ({r.unit || 'u.'}) - ${price.toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
                                                 </option>
                                             );
                                         })
                                     ) : (
-                                        <option value="" disabled>Sin materiales cargados</option>
+                                        <option value="" disabled>Sin insumos cargados</option>
                                     )}
                                 </select>
                             </div>
@@ -380,9 +389,9 @@ export default function Create({ auth, works = [], clients = [], resources = [] 
                                                 <div>
                                                     <div className="flex items-center gap-2">
                                                         <p className="font-semibold text-slate-900 text-sm">{item.description}</p>
-                                                        {item.resource_type === 'material' && (
+                                                        {item.resource_type && (
                                                             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
-                                                                Material
+                                                                {typeLabels[item.resource_type] || item.resource_type}
                                                             </span>
                                                         )}
                                                     </div>

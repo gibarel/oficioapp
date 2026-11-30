@@ -109,11 +109,11 @@ class BudgetController extends Controller
                 $lineTotal = round($quantity * $unitPrice, 2);
 
                 $breakdown = [];
-                if ($resourceType === 'material') {
+                if ($resourceType) {
                     $breakdown[] = [
                         'resource_id' => $resourceId,
                         'name' => $item['description'],
-                        'type' => 'material',
+                        'type' => $resourceType,
                         'quantity' => 1.0,
                         'unit_value' => $unitPrice,
                         'cost' => $unitPrice,
@@ -131,6 +131,7 @@ class BudgetController extends Controller
                     'total_price' => $lineTotal,
                     'breakdown' => $breakdown,
                 ];
+            
             }
 
             $subtotalCostTotal += $detailedCalculation['subtotal_cost'];
