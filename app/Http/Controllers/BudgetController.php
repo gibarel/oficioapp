@@ -57,6 +57,8 @@ class BudgetController extends Controller
             'execution_conditions' => 'nullable|string',
             'items' => 'required|array|min:1',
             'items.*.work_id' => 'nullable|exists:works,id',
+            'items.*.excluded_resource_ids' => 'nullable|array',
+            'items.*.excluded_resource_ids.*' => 'integer',
             'items.*.description' => 'required|string|max:255',
             'items.*.calculation_method' => 'nullable|string|in:simple,intermediate,advanced',
             'items.*.quantity' => 'required|numeric|min:0.01',
@@ -81,13 +83,14 @@ class BudgetController extends Controller
         foreach ($validated['items'] as $item) {
             $quantity = (float) $item['quantity'];
             $workId = $item['work_id'] ?? null;
+            $excludedIds = $item['excluded_resource_ids'] ?? [];
 
             $detailedCalculation = null;
 
             if ($workId) {
                 $work = $request->user()->works()->with('resources')->find($workId);
                 if ($work) {
-                    $detailedCalculation = $calculator->calculateWorkCost($work, $quantity);
+                    $detailedCalculation = $calculator->calculateWorkCost($work, $quantity, $excludedIds);
                 }
             }
 

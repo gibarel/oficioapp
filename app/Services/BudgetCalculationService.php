@@ -9,49 +9,50 @@ class BudgetCalculationService
 {
     /**
      * Calcula el desglose económico completo de un trabajo específico (Work).
+     *
+     * @param array<int|string> $excludedResourceIds
      */
-    public function calculateWorkCost(Work $work, float $quantity = 1.0): array
+    public function calculateWorkCost(Work $work, float $quantity = 1.0, array $excludedResourceIds = []): array
     {
-        // Cargar los recursos asociados si no están cargados
         if (!$work->relationLoaded('resources')) {
             $work->load('resources');
         }
+
+        $excludedSet = array_flip(array_map('intval', $excludedResourceIds));
 
         $directCosts = 0.0;
         $indirectCosts = 0.0;
         $breakdown = [];
 
-        // Si el método es 'simple', respetamos directamente el precio base ingresado por el usuario
         if ($work->calculation_method === 'simple') {
             $directCosts = (float) ($work->base_price ?? 0);
         } else {
-            // Métodos Intermedio y Avanzado: se calculan a partir de los recursos (materiales y mano de obra)
             foreach ($work->resources as $resource) {
                 $pivot = $resource->pivot;
+                $isExcludedByUser = isset($excludedSet[(int) $resource->id]);
 
-                // Si el insumo lo provee el cliente, no suma costo al presupuesto
-                if ($pivot->is_client_provided) {
+                if ($pivot->is_client_provided || $isExcludedByUser) {
                     $breakdown[] = [
                         'resource_id' => $resource->id,
                         'name' => $resource->name,
                         'type' => $resource->type,
+                        'quantity' => (float) ($pivot->quantity ?? 0),
+                        'unit_value' => 0.0,
                         'cost' => 0.0,
-                        'note' => 'Provisto por el cliente',
+                        'client_acquired' => true,
+                        'note' => 'A cargo del cliente / valor $0',
                     ];
                     continue;
                 }
 
-                // Usar el valor personalizado del pivot o el valor base del recurso
                 $unitValue = $pivot->custom_unit_value ?? $resource->unit_value;
 
-                // Si es un activo/herramienta con tasa de depreciación por hora
                 if ($resource->type === 'asset' && $resource->hourly_depreciation_rate > 0) {
                     $unitValue = $resource->hourly_depreciation_rate;
                 }
 
                 $resourceCost = 0.0;
 
-                // Cálculo según tipo de asignación (allocation_type)
                 switch ($pivot->allocation_type) {
                     case 'hourly_rate':
                     case 'direct':
@@ -61,13 +62,11 @@ class BudgetCalculationService
                         break;
 
                     case 'percentage_share':
-                        // Imputación indirecta por porcentaje
                         $resourceCost = ($pivot->allocation_value / 100) * $unitValue;
                         $indirectCosts += $resourceCost;
                         break;
 
                     case 'fixed_estimate':
-                        // Monto fijo global atribuido
                         $resourceCost = (float) $pivot->allocation_value;
                         $indirectCosts += $resourceCost;
                         break;
@@ -77,23 +76,21 @@ class BudgetCalculationService
                     'resource_id' => $resource->id,
                     'name' => $resource->name,
                     'type' => $resource->type,
-                    'quantity' => $pivot->quantity,
-                    'unit_value' => $unitValue,
+                    'quantity' => (float) ($pivot->quantity ?? 0),
+                    'unit_value' => (float) $unitValue,
                     'cost' => round($resourceCost, 2),
+                    'client_acquired' => false,
                 ];
             }
         }
 
         $unitSubtotal = $directCosts + $indirectCosts;
 
-        // Imprevistos / Contingencia
         $contingencyAmount = $unitSubtotal * ($work->contingency_percentage / 100);
         $costWithContingency = $unitSubtotal + $contingencyAmount;
 
-        // Margen de ganancia
         $profitAmount = $costWithContingency * ($work->profit_margin_percentage / 100);
 
-        // Precio unitario final y total para la cantidad especificada
         $unitPrice = round($costWithContingency + $profitAmount, 2);
         $totalPrice = round($unitPrice * $quantity, 2);
 
@@ -113,11 +110,6 @@ class BudgetCalculationService
         ];
     }
 
-    /**
-     * Calcula los totales consolidados para un Presupuesto con múltiples ítems.
-     *
-     * @param Collection<Work> $items Collection con pares ['work' => Work, 'quantity' => float]
-     */
     public function calculateBudgetTotals(Collection $items): array
     {
         $subtotalCost = 0.0;
@@ -130,8 +122,9 @@ class BudgetCalculationService
             /** @var Work $work */
             $work = $item['work'];
             $quantity = $item['quantity'] ?? 1.0;
+            $excluded = $item['excluded_resource_ids'] ?? [];
 
-            $calculated = $this->calculateWorkCost($work, $quantity);
+            $calculated = $this->calculateWorkCost($work, $quantity, $excluded);
 
             $subtotalCost += $calculated['subtotal_cost'] * $quantity;
             $contingencyTotal += $calculated['contingency_amount'] * $quantity;

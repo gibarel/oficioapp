@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+
+import React, { useState, useMemo } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm, router, usePage } from '@inertiajs/react';
 import { useTranslation } from '@/Hooks/useTranslation';
@@ -33,6 +34,65 @@ export default function Show({ auth, budget }) {
     const totalCollected = incomes.reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const totalExpenses = expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const pendingBalance = Math.max(0, Number(budget.total_price || 0) - totalCollected);
+
+    const groupedBreakdown = useMemo(() => {
+        const materials = [];
+        const labor = [];
+        const others = [];
+
+        for (const item of budget.items || []) {
+            const itemQty = Number(item.quantity || 1);
+            let parsedSnapshot = null;
+
+            if (item.details_snapshot) {
+                try {
+                    parsedSnapshot = typeof item.details_snapshot === 'string'
+                        ? JSON.parse(item.details_snapshot)
+                        : item.details_snapshot;
+                } catch {
+                    parsedSnapshot = null;
+                }
+            }
+
+            const breakdown = Array.isArray(parsedSnapshot?.breakdown) ? parsedSnapshot.breakdown : [];
+
+            if (breakdown.length > 0) {
+                for (const entry of breakdown) {
+                    const qtyTotal = Number(entry.quantity || 0) * itemQty;
+                    const costTotal = Number(entry.cost || 0) * itemQty;
+                    const row = {
+                        key: `${item.id}-${entry.resource_id || entry.name}`,
+                        name: entry.name,
+                        workLabel: item.work_name_snapshot || item.description,
+                        quantity: qtyTotal,
+                        unitValue: Number(entry.unit_value || 0),
+                        total: costTotal,
+                        clientAcquired: Boolean(entry.client_acquired),
+                    };
+
+                    if (entry.type === 'material') {
+                        materials.push(row);
+                    } else if (entry.type === 'labor' || entry.type === 'asset') {
+                        labor.push(row);
+                    } else {
+                        others.push(row);
+                    }
+                }
+            } else {
+                others.push({
+                    key: `item-${item.id}`,
+                    name: item.work_name_snapshot || item.description,
+                    workLabel: null,
+                    quantity: itemQty,
+                    unitValue: Number(item.unit_price || 0),
+                    total: Number(item.subtotal_price || item.total_price || 0),
+                    clientAcquired: false,
+                });
+            }
+        }
+
+        return { materials, labor, others };
+    }, [budget.items]);
 
     const handleDelete = () => {
         if (confirm(t('common.confirmDeleteBudget', { number: budget.budget_number }))) {
@@ -85,6 +145,8 @@ export default function Show({ auth, budget }) {
             ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
             : `https://wa.me/?text=${encodeURIComponent(message)}`;
     };
+
+    const { materials, labor, others } = groupedBreakdown;
 
     return (
         <AuthenticatedLayout
@@ -174,27 +236,93 @@ export default function Show({ auth, budget }) {
                         </div>
                     </div>
 
-                    <div className="space-y-3">
+                    <div className="space-y-6">
                         <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('budgets.budgetedItems')}</h4>
-                        <div className="divide-y divide-slate-100">
-                            {budget.items && budget.items.length > 0 ? (
-                                budget.items.map((item) => (
-                                    <div key={item.id} className="py-3.5 flex justify-between items-center text-sm">
-                                        <div>
-                                            <p className="font-semibold text-slate-900">{item.work_name_snapshot || item.description}</p>
-                                            <p className="text-xs text-slate-500 mt-0.5">
-                                                {t('common.quantity')}: {item.quantity} × ${Number(item.unit_price || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
-                                            </p>
+
+                        {(!budget.items || budget.items.length === 0) ? (
+                            <p className="text-sm text-slate-400 py-4 text-center">{t('budgets.noItems')}</p>
+                        ) : (
+                            <div className="space-y-5">
+                                {materials.length > 0 && (
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                                                Materiales
+                                            </span>
                                         </div>
-                                        <span className="font-mono font-bold text-slate-900">
-                                            ${Number(item.subtotal_price || item.total_price || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
-                                        </span>
+                                        <p className="text-xs text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2">
+                                            El valor informado de los materiales es aproximado y puede variar según proveedor, cotización o disponibilidad al momento de la compra.
+                                        </p>
+                                        <div className="divide-y divide-slate-100">
+                                            {materials.map((row) => (
+                                                <div key={row.key} className="py-3 flex justify-between items-center text-sm gap-3">
+                                                    <div>
+                                                        <p className="font-semibold text-slate-900">{row.name}</p>
+                                                        <p className="text-xs text-slate-500 mt-0.5">
+                                                            {row.workLabel ? `${row.workLabel} · ` : ''}
+                                                            {row.clientAcquired
+                                                                ? 'A cargo del cliente / valor $0'
+                                                                : `Cant.: ${row.quantity} × $${Number(row.unitValue || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}`}
+                                                        </p>
+                                                    </div>
+                                                    <span className="font-mono font-bold text-slate-900 shrink-0">
+                                                        ${Number(row.clientAcquired ? 0 : row.total).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
-                                ))
-                            ) : (
-                                <p className="text-sm text-slate-400 py-4 text-center">{t('budgets.noItems')}</p>
-                            )}
-                        </div>
+                                )}
+
+                                {labor.length > 0 && (
+                                    <div className="space-y-2">
+                                        <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                                            Mano de obra
+                                        </span>
+                                        <div className="divide-y divide-slate-100">
+                                            {labor.map((row) => (
+                                                <div key={row.key} className="py-3 flex justify-between items-center text-sm gap-3">
+                                                    <div>
+                                                        <p className="font-semibold text-slate-900">{row.name}</p>
+                                                        <p className="text-xs text-slate-500 mt-0.5">
+                                                            {row.workLabel ? `${row.workLabel} · ` : ''}
+                                                            Cant.: {row.quantity} × ${Number(row.unitValue || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                        </p>
+                                                    </div>
+                                                    <span className="font-mono font-bold text-slate-900 shrink-0">
+                                                        ${Number(row.total || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {others.length > 0 && (
+                                    <div className="space-y-2">
+                                        <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                                            Otros ítems
+                                        </span>
+                                        <div className="divide-y divide-slate-100">
+                                            {others.map((row) => (
+                                                <div key={row.key} className="py-3 flex justify-between items-center text-sm gap-3">
+                                                    <div>
+                                                        <p className="font-semibold text-slate-900">{row.name}</p>
+                                                        <p className="text-xs text-slate-500 mt-0.5">
+                                                            {row.workLabel ? `${row.workLabel} · ` : ''}
+                                                            Cant.: {row.quantity} × ${Number(row.unitValue || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                        </p>
+                                                    </div>
+                                                    <span className="font-mono font-bold text-slate-900 shrink-0">
+                                                        ${Number(row.total || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {budget.execution_conditions && (
