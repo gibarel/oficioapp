@@ -3,7 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
 import { useTranslation } from '@/Hooks/useTranslation';
 
-export default function Create({ auth, works = [], clients = [] }) {
+export default function Create({ auth, works = [], clients = [], resources = [] }) {
     const { t, locale } = useTranslation();
     const { data, setData, post, processing, errors } = useForm({
         client_id: '',
@@ -95,6 +95,8 @@ export default function Create({ auth, works = [], clients = [] }) {
 
         const newItem = {
             work_id: work.id,
+            resource_id: null,
+            resource_type: null,
             description: work.name,
             calculation_method: work.calculation_method,
             excluded_resource_ids: [],
@@ -102,6 +104,33 @@ export default function Create({ auth, works = [], clients = [] }) {
             unit: work.reference_unit || 'u.',
             unit_price: unitPrice,
             total_price: Number((1 * unitPrice).toFixed(2)),
+        };
+
+        setData('items', [...data.items, newItem]);
+        e.target.value = '';
+    };
+
+    const handleAddResource = (e) => {
+        const resourceId = e.target.value;
+        if (!resourceId) return;
+
+        const res = (resources || []).find((r) => Number(r.id) === parseInt(resourceId, 10));
+        if (!res) return;
+
+        const unitPrice = Number(res.unit_value ?? res.hourly_depreciation_rate ?? 0);
+        const resType = res.type === 'material' ? 'material' : 'material';
+
+        const newItem = {
+            work_id: null,
+            resource_id: res.id,
+            resource_type: resType,
+            description: res.name,
+            calculation_method: 'simple',
+            excluded_resource_ids: [],
+            quantity: 1,
+            unit: res.unit || res.reference_unit || 'u.',
+            unit_price: Number(unitPrice.toFixed(2)),
+            total_price: Number(unitPrice.toFixed(2)),
         };
 
         setData('items', [...data.items, newItem]);
@@ -116,6 +145,8 @@ export default function Create({ auth, works = [], clients = [] }) {
 
         const newItem = {
             work_id: null,
+            resource_id: null,
+            resource_type: null,
             description: desc,
             calculation_method: 'simple',
             excluded_resource_ids: [],
@@ -258,22 +289,44 @@ export default function Create({ auth, works = [], clients = [] }) {
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
                         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                             <h3 className="text-base font-bold text-slate-800">{t('budgets.itemsToBudget')}</h3>
-                            <select
-                                onChange={handleAddWork}
-                                defaultValue=""
-                                className="w-full sm:w-auto rounded-xl border-slate-200 focus:border-slate-900 focus:ring-slate-900 text-sm py-2 px-3 bg-slate-50 font-medium text-slate-700 cursor-pointer"
-                            >
-                                <option value="" disabled>{t('budgets.selectWorkPlaceholder')}</option>
-                                {Array.isArray(works) && works.length > 0 ? (
-                                    works.map((w) => (
-                                        <option key={w.id} value={w.id}>
-                                            {w.name} ({w.reference_unit || 'u.'}) - ${Number(w.unit_price || w.base_price || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
-                                        </option>
-                                    ))
-                                ) : (
-                                    <option value="" disabled>{t('budgets.noWorksAvailable')}</option>
-                                )}
-                            </select>
+                            <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-2">
+                                <select
+                                    onChange={handleAddWork}
+                                    defaultValue=""
+                                    className="w-full sm:w-auto rounded-xl border-slate-200 focus:border-slate-900 focus:ring-slate-900 text-sm py-2 px-3 bg-slate-50 font-medium text-slate-700 cursor-pointer"
+                                >
+                                    <option value="" disabled>{t('budgets.selectWorkPlaceholder')}</option>
+                                    {Array.isArray(works) && works.length > 0 ? (
+                                        works.map((w) => (
+                                            <option key={w.id} value={w.id}>
+                                                {w.name} ({w.reference_unit || 'u.'}) - ${Number(w.unit_price || w.base_price || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                            </option>
+                                        ))
+                                    ) : (
+                                        <option value="" disabled>{t('budgets.noWorksAvailable')}</option>
+                                    )}
+                                </select>
+
+                                <select
+                                    onChange={handleAddResource}
+                                    defaultValue=""
+                                    className="w-full sm:w-auto rounded-xl border-slate-200 focus:border-slate-900 focus:ring-slate-900 text-sm py-2 px-3 bg-indigo-50/60 font-medium text-indigo-900 cursor-pointer"
+                                >
+                                    <option value="" disabled>+ Agregar Material / Insumo</option>
+                                    {Array.isArray(resources) && resources.length > 0 ? (
+                                        resources.map((r) => {
+                                            const price = Number(r.unit_value ?? r.hourly_depreciation_rate ?? 0);
+                                            return (
+                                                <option key={r.id} value={r.id}>
+                                                    {r.name} ({r.unit || 'u.'}) - ${price.toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                </option>
+                                            );
+                                        })
+                                    ) : (
+                                        <option value="" disabled>Sin materiales cargados</option>
+                                    )}
+                                </select>
+                            </div>
                         </div>
 
                         {/* Agregar otro ítem manual */}
@@ -325,7 +378,14 @@ export default function Create({ auth, works = [], clients = [] }) {
                                         <div key={index} className="p-4 rounded-2xl border border-slate-100 bg-slate-50/40 space-y-3">
                                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                 <div>
-                                                    <p className="font-semibold text-slate-900 text-sm">{item.description}</p>
+                                                    <div className="flex items-center gap-2">
+                                                        <p className="font-semibold text-slate-900 text-sm">{item.description}</p>
+                                                        {item.resource_type === 'material' && (
+                                                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                                                                Material
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <p className="text-xs text-slate-500 font-mono mt-0.5">
                                                         Unitario: ${Number(item.unit_price || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })} · Subtotal: ${Number(item.total_price || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
                                                     </p>

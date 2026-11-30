@@ -1,4 +1,3 @@
-
 import React, { useState, useMemo } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm, router, usePage } from '@inertiajs/react';
@@ -58,12 +57,18 @@ export default function Show({ auth, budget }) {
 
             if (breakdown.length > 0) {
                 for (const entry of breakdown) {
-                    const qtyTotal = Number(entry.quantity || 0) * itemQty;
-                    const costTotal = Number(entry.cost || 0) * itemQty;
+                    const isStandaloneMaterial = !item.work_id && entry.type === 'material';
+                    const qtyTotal = isStandaloneMaterial
+                        ? itemQty
+                        : Number(entry.quantity || 0) * itemQty;
+                    const costTotal = isStandaloneMaterial
+                        ? Number(entry.cost || 0) * itemQty
+                        : Number(entry.cost || 0) * itemQty;
+
                     const row = {
                         key: `${item.id}-${entry.resource_id || entry.name}`,
                         name: entry.name,
-                        workLabel: item.work_name_snapshot || item.description,
+                        workLabel: isStandaloneMaterial ? null : (item.work_name_snapshot || item.description),
                         quantity: qtyTotal,
                         unitValue: Number(entry.unit_value || 0),
                         total: costTotal,
@@ -286,7 +291,7 @@ export default function Show({ auth, budget }) {
                                                         <p className="font-semibold text-slate-900">{row.name}</p>
                                                         <p className="text-xs text-slate-500 mt-0.5">
                                                             {row.workLabel ? `${row.workLabel} · ` : ''}
-                                                            Cant.: {row.quantity} × ${Number(row.unitValue || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                            Cant.: {row.quantity} × $${Number(row.unitValue || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
                                                         </p>
                                                     </div>
                                                     <span className="font-mono font-bold text-slate-900 shrink-0">
@@ -310,7 +315,7 @@ export default function Show({ auth, budget }) {
                                                         <p className="font-semibold text-slate-900">{row.name}</p>
                                                         <p className="text-xs text-slate-500 mt-0.5">
                                                             {row.workLabel ? `${row.workLabel} · ` : ''}
-                                                            Cant.: {row.quantity} × ${Number(row.unitValue || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
+                                                            Cant.: {row.quantity} × $${Number(row.unitValue || 0).toLocaleString(currentDateLocale, { minimumFractionDigits: 2 })}
                                                         </p>
                                                     </div>
                                                     <span className="font-mono font-bold text-slate-900 shrink-0">

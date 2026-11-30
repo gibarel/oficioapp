@@ -40,9 +40,15 @@ class BudgetController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'business_name', 'phone', 'address']);
 
+        $resources = auth()->user()
+            ->resources()
+            ->orderBy('name')
+            ->get();
+
         return Inertia::render('Budgets/Create', [
             'works' => $works,
             'clients' => $clients,
+            'resources' => $resources,
         ]);
     }
 
@@ -57,6 +63,8 @@ class BudgetController extends Controller
             'execution_conditions' => 'nullable|string',
             'items' => 'required|array|min:1',
             'items.*.work_id' => 'nullable|exists:works,id',
+            'items.*.resource_id' => 'nullable|integer',
+            'items.*.resource_type' => 'nullable|string|max:30',
             'items.*.excluded_resource_ids' => 'nullable|array',
             'items.*.excluded_resource_ids.*' => 'integer',
             'items.*.description' => 'required|string|max:255',
@@ -83,6 +91,8 @@ class BudgetController extends Controller
         foreach ($validated['items'] as $item) {
             $quantity = (float) $item['quantity'];
             $workId = $item['work_id'] ?? null;
+            $resourceId = $item['resource_id'] ?? null;
+            $resourceType = $item['resource_type'] ?? null;
             $excludedIds = $item['excluded_resource_ids'] ?? [];
 
             $detailedCalculation = null;
@@ -96,7 +106,21 @@ class BudgetController extends Controller
 
             if (!$detailedCalculation) {
                 $unitPrice = (float) $item['unit_price'];
-                $lineTotal = $quantity * $unitPrice;
+                $lineTotal = round($quantity * $unitPrice, 2);
+
+                $breakdown = [];
+                if ($resourceType === 'material') {
+                    $breakdown[] = [
+                        'resource_id' => $resourceId,
+                        'name' => $item['description'],
+                        'type' => 'material',
+                        'quantity' => 1.0,
+                        'unit_value' => $unitPrice,
+                        'cost' => $unitPrice,
+                        'client_acquired' => false,
+                    ];
+                }
+
                 $detailedCalculation = [
                     'direct_costs' => $lineTotal,
                     'indirect_costs' => 0.0,
@@ -105,7 +129,7 @@ class BudgetController extends Controller
                     'profit_amount' => 0.0,
                     'unit_price' => $unitPrice,
                     'total_price' => $lineTotal,
-                    'breakdown' => [],
+                    'breakdown' => $breakdown,
                 ];
             }
 
