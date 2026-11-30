@@ -13,6 +13,10 @@ export default function Dashboard({ auth, stats, recentBudgets }) {
     const currentDateLocale = dateLocaleMap[locale] || 'es-AR';
     const activeClientsCount = Number(stats?.activeClientsCount || 0);
 
+    const totalIncomes = Number(stats?.totalIncomesSum || 0);
+    const totalExpenses = Number(stats?.totalExpensesSum || 0);
+    const approvedProfit = Number(stats?.approvedProfitSum || 0);
+
     return (
         <AuthenticatedLayout
             user={user}
@@ -37,7 +41,7 @@ export default function Dashboard({ auth, stats, recentBudgets }) {
 
             <div className="py-6 max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6">
 
-                {/* Métricas Principales */}
+                {/* Métricas Principales de Presupuestos */}
                 <div className="grid grid-cols-2 gap-3">
                     <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-sm space-y-1">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -72,6 +76,36 @@ export default function Dashboard({ auth, stats, recentBudgets }) {
                         </span>
                         <p className="text-lg sm:text-2xl font-black font-mono text-amber-600">
                             {stats?.totalDrafts || 0}
+                        </p>
+                    </div>
+                </div>
+
+                {/* Cobros, Gastos y Ganancia Estimada */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-sm space-y-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Cobros registrados
+                        </span>
+                        <p className="text-lg sm:text-2xl font-black font-mono text-emerald-700 truncate">
+                            ${totalIncomes.toLocaleString(currentDateLocale, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                        </p>
+                    </div>
+
+                    <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-sm space-y-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Gastos registrados
+                        </span>
+                        <p className="text-lg sm:text-2xl font-black font-mono text-rose-700 truncate">
+                            ${totalExpenses.toLocaleString(currentDateLocale, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                        </p>
+                    </div>
+
+                    <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-sm space-y-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Ganancia estimada (aprobados)
+                        </span>
+                        <p className="text-lg sm:text-2xl font-black font-mono text-indigo-700 truncate">
+                            ${approvedProfit.toLocaleString(currentDateLocale, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                         </p>
                     </div>
                 </div>

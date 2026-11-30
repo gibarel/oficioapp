@@ -28,6 +28,8 @@ Route::post('/p/presupuesto/{uuid}/status', [PublicBudgetController::class, 'upd
 
 // Rutas protegidas para usuarios autenticados (Contratistas)
 Route::middleware(['auth', 'verified'])->group(function () {
+
+
     
     // Dashboard principal
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
@@ -58,6 +60,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     
     // IA Chat Assistant
     Route::post('/ai/chat', [GeminiAssistantController::class, 'chat'])->name('ai.chat');
+
+    Route::post('/budgets/{budget}/incomes', [BudgetController::class, 'storeIncome'])->name('budgets.incomes.store');
+    Route::post('/budgets/{budget}/expenses', [BudgetController::class, 'storeExpense'])->name('budgets.expenses.store');
 });
 
 require __DIR__.'/auth.php';
