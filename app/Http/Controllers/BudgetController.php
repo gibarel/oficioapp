@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Budget;
 use App\Models\Client;
+use App\Models\Resource;
 use App\Models\Work;
 use App\Services\BudgetCalculationService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -40,8 +41,7 @@ class BudgetController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'business_name', 'phone', 'address']);
 
-        $resources = auth()->user()
-            ->resources()
+        $resources = Resource::orderBy('type')
             ->orderBy('name')
             ->get();
 
@@ -131,7 +131,6 @@ class BudgetController extends Controller
                     'total_price' => $lineTotal,
                     'breakdown' => $breakdown,
                 ];
-            
             }
 
             $subtotalCostTotal += $detailedCalculation['subtotal_cost'];
