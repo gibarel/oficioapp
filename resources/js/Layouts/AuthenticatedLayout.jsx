@@ -13,7 +13,7 @@ export default function AuthenticatedLayout({ header, children }) {
 
     const [showingNavigationDropdown, setShowingNavigationDropdown] = useState(false);
 
-    // 📊 Hook para registrar vistas de página dinámicas en Google Analytics (SPA)
+    // Hook para registrar vistas de página dinámicas en Google Analytics (SPA)
     useEffect(() => {
         if (typeof window.gtag === 'function') {
             window.gtag('event', 'page_view', {
@@ -81,6 +81,13 @@ export default function AuthenticatedLayout({ header, children }) {
                                 >
                                     {t('dashboard.resourcesTitle')}
                                 </NavLink>
+                                <NavLink
+                                    href={route('formulas.index')}
+                                    active={route().current('formulas.*')}
+                                    className="text-sm font-medium transition-colors"
+                                >
+                                    Fórmulas y Recetas
+                                </NavLink>
                             </div>
                         </div>
 
@@ -146,6 +153,9 @@ export default function AuthenticatedLayout({ header, children }) {
                         </ResponsiveNavLink>
                         <ResponsiveNavLink href={route('resources.index')} active={route().current('resources.*')}>
                             {t('dashboard.resourcesTitle')}
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink href={route('formulas.index')} active={route().current('formulas.*')}>
+                            Fórmulas y Recetas
                         </ResponsiveNavLink>
                     </div>
 

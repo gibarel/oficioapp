@@ -9,7 +9,8 @@ use App\Http\Controllers\PublicBudgetController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\GeminiAIController;
-use App\Http\Controllers\GeminiAssistantController; // <-- ¡Importación agregada!
+use App\Http\Controllers\GeminiAssistantController; 
+use App\Http\Controllers\FormulaController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
@@ -63,6 +64,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('/budgets/{budget}/incomes', [BudgetController::class, 'storeIncome'])->name('budgets.incomes.store');
     Route::post('/budgets/{budget}/expenses', [BudgetController::class, 'storeExpense'])->name('budgets.expenses.store');
-});
+
+    // Formulas
+    Route::resource('formulas', FormulaController::class)->only(['index', 'store', 'update', 'destroy']);
+
+    });
 
 require __DIR__.'/auth.php';

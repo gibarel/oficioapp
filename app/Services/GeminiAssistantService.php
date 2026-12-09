@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Budget;
 use App\Models\Client;
 use App\Models\Expense;
+use App\Models\Formula;
 use App\Models\Income;
 use App\Models\Profile;
 use App\Models\Resource;
@@ -198,6 +199,17 @@ class GeminiAssistantService
                 'address',
                 'notes',
             ]);
+        
+        $formulas = Formula::where('user_id', $user->id)
+            ->orderByDesc('id')
+            ->get([
+                'title',
+                'type',
+                'trade',
+                'ingredients_or_materials',
+                'steps',
+                'notes',
+            ]);
 
         return [
             'usuario' => [
@@ -258,6 +270,17 @@ class GeminiAssistantService
                     'notas' => $c->notes,
                     'cantidad_presupuestos' => (int) ($c->budgets_count ?? 0),
                     'monto_presupuestado' => round((float) ($c->budgets_sum_total_price ?? 0), 2),
+                ])->values()->toArray(),
+            ],
+            'formulas_y_procedimientos' => [
+                'total' => $formulas->count(),
+                'listado' => $formulas->take(40)->map(fn ($f) => [
+                    'titulo' => $f->title,
+                    'tipo' => $f->type,
+                    'rubro' => $f->trade,
+                    'ingredientes_o_materiales' => $f->ingredients_or_materials,
+                    'pasos' => $f->steps,
+                    'notas' => $f->notes,
                 ])->values()->toArray(),
             ],
         ];
