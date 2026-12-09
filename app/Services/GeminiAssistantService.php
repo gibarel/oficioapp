@@ -201,15 +201,9 @@ class GeminiAssistantService
             ]);
         
         $formulas = Formula::where('user_id', $user->id)
+            ->with(['items:id,formula_id,name,type,quantity,unit,percentage,detail', 'works:id,name'])
             ->orderByDesc('id')
-            ->get([
-                'title',
-                'type',
-                'trade',
-                'ingredients_or_materials',
-                'steps',
-                'notes',
-            ]);
+            ->get();
 
         return [
             'usuario' => [
@@ -278,11 +272,21 @@ class GeminiAssistantService
                     'titulo' => $f->title,
                     'tipo' => $f->type,
                     'rubro' => $f->trade,
-                    'ingredientes_o_materiales' => $f->ingredients_or_materials,
+                    'trabajos_vinculados' => $f->works->pluck('name')->values()->toArray(),
+                    'componentes_o_insumos' => $f->items->map(fn ($i) => [
+                        'nombre' => $i->name,
+                        'tipo' => $i->type,
+                        'cantidad' => $i->quantity,
+                        'unidad' => $i->unit,
+                        'porcentaje' => $i->percentage,
+                        'detalle' => $i->detail,
+                    ])->values()->toArray(),
                     'pasos' => $f->steps,
+                    'tiempos' => $f->times,
                     'notas' => $f->notes,
                 ])->values()->toArray(),
             ],
+            
         ];
     }
 }

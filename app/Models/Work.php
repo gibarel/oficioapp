@@ -48,4 +48,9 @@ class Work extends Model
             ])
             ->withTimestamps();
     }
+
+    public function formulas(): BelongsToMany
+    {
+        return $this->belongsToMany(Formula::class, 'formula_work')->withTimestamps();
+    }
 }

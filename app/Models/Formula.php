@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Formula extends Model
 {
@@ -12,12 +14,11 @@ class Formula extends Model
 
     protected $fillable = [
         'user_id',
-        'work_id',
         'title',
         'type',
         'trade',
-        'ingredients_or_materials',
         'steps',
+        'times',
         'notes',
     ];
 
@@ -26,8 +27,13 @@ class Formula extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function work(): BelongsTo
+    public function items(): HasMany
     {
-        return $this->belongsTo(Work::class);
+        return $this->hasMany(FormulaItem::class)->orderBy('sort_order');
+    }
+
+    public function works(): BelongsToMany
+    {
+        return $this->belongsToMany(Work::class, 'formula_work')->withTimestamps();
     }
 }
