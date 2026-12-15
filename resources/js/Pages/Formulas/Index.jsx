@@ -238,6 +238,14 @@ export default function Index({ auth, formulas = [], resources = [], works = [] 
                     </div>
                 )}
 
+                <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-900">
+                    <span className="text-sm leading-none mt-0.5" aria-hidden="true">🔒</span>
+                    <p className="leading-relaxed">
+                        <strong className="font-semibold">Tus fórmulas y recetas son estrictamente privadas y de uso exclusivo de tu cuenta.</strong>{' '}
+                        No se comparten ni se publican con otros usuarios.
+                    </p>
+                </div>
+
                 <form onSubmit={handleSubmit} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-5">
                     <h3 className="text-base font-bold text-slate-900">
                         {editingId ? 'Editar registro técnico' : 'Cargar fórmula, receta o procedimiento'}
