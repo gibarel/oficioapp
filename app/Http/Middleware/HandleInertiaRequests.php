@@ -29,23 +29,31 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-    return array_merge(parent::share($request), [
-        'auth' => [
-            'user' => $request->user() ? [
-                'id' => $request->user()->id,
-                'name' => $request->user()->name,
-                'email' => $request->user()->email,
-                'phone' => $request->user()->phone,
-            ] : null,
-        ],
-        'locale' => app()->getLocale(),
-        'translations' => function () {
-            $locale = app()->getLocale();
-            $langPath = lang_path("{$locale}.json");
-            return file_exists($langPath) 
-                ? (json_decode(file_get_contents($langPath), true) ?? []) 
-                : [];
-        },
-    ]);
+        $user = $request->user();
+
+        if ($user && !empty($user->locale) && in_array($user->locale, ['es', 'pt', 'en'], true)) {
+            app()->setLocale($user->locale);
+        }
+
+        $locale = app()->getLocale();
+
+        return array_merge(parent::share($request), [
+            'auth' => [
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $user->phone,
+                    'locale' => $user->locale ?: $locale,
+                ] : null,
+            ],
+            'locale' => $locale,
+            'translations' => function () use ($locale) {
+                $langPath = lang_path("{$locale}.json");
+                return file_exists($langPath)
+                    ? (json_decode(file_get_contents($langPath), true) ?? [])
+                    : [];
+            },
+        ]);
     }
 }

@@ -118,15 +118,19 @@ class GeminiAssistantService
     private function obtenerContextoUsuario($user): array
     {
         $profile = Profile::where('user_id', $user->id)->first();
+        $showGlobal = $profile ? (bool) $profile->show_global_data : true;
 
         $works = Work::where('user_id', $user->id)
             ->orderByDesc('id')
             ->get(['name', 'calculation_method', 'reference_unit', 'base_price', 'is_template']);
 
-        // Incluye explícitamente recursos personales (user_id = $user->id) y globales precargados (user_id IS NULL)
-        $resources = Resource::where(function ($q) use ($user) {
-                $q->where('user_id', $user->id)
-                    ->orWhereNull('user_id');
+        // Respeta la preferencia show_global_data del perfil del usuario
+        $resources = Resource::withoutGlobalScopes()
+            ->where(function ($q) use ($user, $showGlobal) {
+                $q->where('user_id', $user->id);
+                if ($showGlobal) {
+                    $q->orWhereNull('user_id');
+                }
             })
             ->orderBy('type')
             ->orderBy('name')
@@ -212,6 +216,7 @@ class GeminiAssistantService
                 'rubro' => $profile->trade_category ?? null,
                 'moneda_referencia' => $profile->currency ?? null,
                 'valor_hora_referencia' => $profile->hourly_rate_reference ?? null,
+                'mostrar_datos_globales' => $showGlobal,
             ],
             'trabajos' => [
                 'total' => $works->count(),
@@ -286,7 +291,6 @@ class GeminiAssistantService
                     'notas' => $f->notes,
                 ])->values()->toArray(),
             ],
-            
         ];
     }
 }
