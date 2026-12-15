@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class Resource extends Model
 {
@@ -36,15 +38,23 @@ class Resource extends Model
     ];
 
     /**
-     * The "booted" method of the model.
-     * Asegura que por defecto se filtren los recursos del usuario o los globales del sistema.
+     * Filtra los recursos del usuario y, según su configuración, los globales del sistema.
      */
     protected static function booted(): void
     {
         static::addGlobalScope('available_for_user', function (Builder $builder) {
-            if (auth()->check()) {
-                $builder->where('user_id', auth()->id())
-                        ->orWhereNull('user_id');
+            /** @var \App\Models\User|null $user */
+            $user = Auth::user();
+
+            if ($user) {
+                $showGlobal = $user->profile ? (bool) $user->profile->show_global_data : true;
+
+                $builder->where(function (Builder $query) use ($user, $showGlobal) {
+                    $query->where('user_id', $user->id);
+                    if ($showGlobal) {
+                        $query->orWhereNull('user_id');
+                    }
+                });
             } else {
                 $builder->whereNull('user_id');
             }
@@ -61,7 +71,7 @@ class Resource extends Model
         return $this->hasMany(ResourceAlias::class);
     }
 
-    public function works(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    public function works(): BelongsToMany
     {
         return $this->belongsToMany(Work::class, 'work_resource')
             ->withPivot([
@@ -84,7 +94,7 @@ class Resource extends Model
         }
 
         $totalHours = $this->useful_life_months * $this->estimated_monthly_use_hours;
-        
+
         return $totalHours > 0 ? round($this->acquisition_cost / $totalHours, 2) : 0.00;
     }
 }

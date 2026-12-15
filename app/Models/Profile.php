@@ -11,16 +11,20 @@ class Profile extends Model
     use HasFactory;
 
     protected $fillable = [
-    'user_id',
-    'business_name',
-    'trade_category',
-    'hourly_rate_reference',
-    'currency',
-    'logo_path',
-];
+        'user_id',
+        'business_name',
+        'business_address',
+        'trade_category',
+        'hourly_rate_reference',
+        'currency',
+        'logo_path',
+        'show_global_data',
+        'default_budget_conditions',
+    ];
 
     protected $casts = [
         'hourly_rate_reference' => 'decimal:2',
+        'show_global_data' => 'boolean',
     ];
 
     public function user(): BelongsTo

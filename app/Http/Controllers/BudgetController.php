@@ -29,14 +29,16 @@ class BudgetController extends Controller
 
     public function create(BudgetCalculationService $calculator): Response
     {
-        $works = auth()->user()->works()->with('resources')->orderBy('name')->get()->map(function ($work) use ($calculator) {
+        $user = auth()->user()->load('profile');
+
+        $works = $user->works()->with('resources')->orderBy('name')->get()->map(function ($work) use ($calculator) {
             $calculation = $calculator->calculateWorkCost($work);
 
             $work->unit_price = $calculation['unit_price'];
             return $work;
         });
 
-        $clients = Client::where('user_id', auth()->id())
+        $clients = Client::where('user_id', $user->id)
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'business_name', 'phone', 'address']);
@@ -49,9 +51,11 @@ class BudgetController extends Controller
             'works' => $works,
             'clients' => $clients,
             'resources' => $resources,
+            'defaultCurrency' => $user->profile?->currency ?: 'ARS',
+            'defaultConditions' => $user->profile?->default_budget_conditions
+                ?: 'Presupuesto válido por 15 días. Pago 50% anticipo y 50% contra entrega.',
         ]);
     }
-
     public function store(Request $request, BudgetCalculationService $calculator)
     {
         $validated = $request->validate([
@@ -239,7 +243,7 @@ class BudgetController extends Controller
 
     public function downloadPdf(Budget $budget)
     {
-        $budget->load('items');
+        $budget->load(['items', 'user.profile']);
 
         $pdf = Pdf::loadView('pdf.budget', compact('budget'));
 

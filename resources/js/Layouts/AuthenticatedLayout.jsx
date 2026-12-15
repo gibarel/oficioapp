@@ -111,7 +111,7 @@ export default function AuthenticatedLayout({ header, children }) {
 
                                     <Dropdown.Content>
                                         <Dropdown.Link href={route('profile.edit')}>
-                                            Mi Perfil
+                                            Configuración
                                         </Dropdown.Link>
                                         <Dropdown.Link href={route('logout')} method="post" as="button">
                                             Cerrar Sesión
@@ -163,7 +163,7 @@ export default function AuthenticatedLayout({ header, children }) {
                         <div className="font-semibold text-slate-900 text-sm">{user?.name}</div>
                         <div className="text-xs text-slate-500 mb-3">{user?.email}</div>
                         <div className="space-y-1">
-                            <ResponsiveNavLink href={route('profile.edit')}>Mi Perfil</ResponsiveNavLink>
+                            <ResponsiveNavLink href={route('profile.edit')}>Configuración</ResponsiveNavLink>
                             <ResponsiveNavLink method="post" href={route('logout')} as="button">Cerrar Sesión</ResponsiveNavLink>
                         </div>
                     </div>
