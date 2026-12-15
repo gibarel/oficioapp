@@ -5,5 +5,23 @@
   "Client": "Cliente",
   "Labor": "Mano de Obra",
   "Contingency": "Imprevistos",
-  "Profit Margin": "Margen de Ganancia"
+  "Profit Margin": "Margen de Ganancia",
+
+  "auth.email": "Correo electrónico",
+  "auth.password": "Contraseña",
+  "auth.confirmPassword": "Confirmar contraseña",
+  "auth.name": "Nombre",
+  "auth.rememberMe": "Recordarme",
+  "auth.forgotPasswordLink": "¿Olvidaste tu contraseña?",
+  "auth.loginButton": "Iniciar sesión",
+  "auth.registerButton": "Registrarse",
+  "auth.alreadyRegistered": "¿Ya tenés cuenta?",
+  "auth.forgotPasswordDesc": "Ingresá tu correo electrónico y te enviaremos un enlace para restablecer tu contraseña.",
+  "auth.sendResetLink": "Enviar enlace de recuperación",
+  "auth.resetPasswordButton": "Restablecer contraseña",
+  "auth.verifyEmailDesc": "¡Gracias por registrarte! Antes de empezar, verificá tu dirección de correo haciendo clic en el enlace que te enviamos.",
+  "auth.resendVerification": "Reenviar correo de verificación",
+  "auth.logout": "Cerrar sesión",
+  "auth.confirmPasswordDesc": "Esta es una zona segura de la aplicación. Confirmá tu contraseña antes de continuar.",
+  "auth.confirmButton": "Confirmar"
 }

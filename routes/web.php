@@ -9,8 +9,9 @@ use App\Http\Controllers\PublicBudgetController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\GeminiAIController;
-use App\Http\Controllers\GeminiAssistantController; 
+use App\Http\Controllers\GeminiAssistantController;
 use App\Http\Controllers\FormulaController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
@@ -23,15 +24,27 @@ Route::get('/', function () {
     return Inertia::render('Welcome');
 });
 
+// Cambio de idioma (disponible para invitados y usuarios autenticados)
+Route::post('/locale', function (Request $request) {
+    $validated = $request->validate([
+        'locale' => 'required|string|in:es-AR,pt-BR,en-US',
+    ]);
+
+    $request->session()->put('locale', $validated['locale']);
+
+    if ($request->user()) {
+        $request->user()->update(['locale' => $validated['locale']]);
+    }
+
+    return back();
+})->name('locale.update');
+
 // Ruta pública para clientes (visualizar presupuesto online sin estar logueado)
 Route::get('/p/presupuesto/{uuid}', [PublicBudgetController::class, 'show'])->name('public.budgets.show');
 Route::post('/p/presupuesto/{uuid}/status', [PublicBudgetController::class, 'updateStatus'])->name('public.budgets.status');
 
 // Rutas protegidas para usuarios autenticados (Contratistas)
 Route::middleware(['auth', 'verified'])->group(function () {
-
-
-    
     // Dashboard principal
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
@@ -44,12 +57,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/transactions', [TransactionController::class, 'store'])->name('transactions.store');
     Route::delete('/transactions/{transaction}', [TransactionController::class, 'destroy'])->name('transactions.destroy');
 
-    // Módulos Principales (Trabajos, Insumos/Recursos con edición, Presupuestos, CLientes)
+    // Módulos Principales (Trabajos, Insumos/Recursos con edición, Presupuestos, Clientes)
     Route::resource('works', WorkController::class);
     Route::resource('resources', ResourceController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('budgets', BudgetController::class);
     Route::resource('clients', ClientController::class)->only(['index', 'store', 'update', 'destroy']);
-    
+
     // PDF de Presupuestos
     Route::get('/budgets/{budget}/pdf', [BudgetController::class, 'downloadPdf'])->name('budgets.pdf');
 
@@ -57,8 +70,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/budgets/{budget}/status', [BudgetController::class, 'updateStatus'])->name('budgets.status.update');
 
     // Gemini IA
-    Route::post('/ai/analyze', [GeminiAIController::class, 'analyze'])->name('ai.analyze'); 
-    
+    Route::post('/ai/analyze', [GeminiAIController::class, 'analyze'])->name('ai.analyze');
+
     // IA Chat Assistant
     Route::post('/ai/chat', [GeminiAssistantController::class, 'chat'])->name('ai.chat');
 
@@ -67,7 +80,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Formulas
     Route::resource('formulas', FormulaController::class)->only(['index', 'store', 'update', 'destroy']);
-
-    });
+});
 
 require __DIR__.'/auth.php';

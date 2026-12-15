@@ -5,5 +5,23 @@
   "Client": "Cliente",
   "Labor": "Mão de Obra",
   "Contingency": "Imprevistos",
-  "Profit Margin": "Margem de Lucro"
+  "Profit Margin": "Margem de Lucro",
+
+  "auth.email": "E-mail",
+  "auth.password": "Senha",
+  "auth.confirmPassword": "Confirmar senha",
+  "auth.name": "Nome",
+  "auth.rememberMe": "Lembrar de mim",
+  "auth.forgotPasswordLink": "Esqueceu sua senha?",
+  "auth.loginButton": "Entrar",
+  "auth.registerButton": "Cadastrar",
+  "auth.alreadyRegistered": "Já tem uma conta?",
+  "auth.forgotPasswordDesc": "Informe seu e-mail e enviaremos um link para redefinir sua senha.",
+  "auth.sendResetLink": "Enviar link de recuperação",
+  "auth.resetPasswordButton": "Redefinir senha",
+  "auth.verifyEmailDesc": "Obrigado por se cadastrar! Antes de começar, verifique seu e-mail clicando no link que enviamos.",
+  "auth.resendVerification": "Reenviar e-mail de verificação",
+  "auth.logout": "Sair",
+  "auth.confirmPasswordDesc": "Esta é uma área segura do aplicativo. Confirme sua senha antes de continuar.",
+  "auth.confirmButton": "Confirmar"
 }
