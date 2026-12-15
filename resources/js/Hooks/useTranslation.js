@@ -1,10 +1,13 @@
 import { usePage } from '@inertiajs/react';
+import { translations } from '@/i18n/translations';
 
 export function useTranslation() {
     const { props } = usePage();
 
-    const locale = props.locale || 'es-AR';
-    const dict = props.translations || {};
+    const rawLocale = props.locale || 'es-AR';
+    const shortLocale = rawLocale.split('-')[0]; // 'es-AR' -> 'es', 'pt-BR' -> 'pt', 'en-US' -> 'en'
+    const serverDict = props.translations || {};
+    const localDict = translations[shortLocale] || translations.es || {};
 
     const resolveKey = (source, key) => {
         if (!source || typeof source !== 'object') return undefined;
@@ -14,7 +17,7 @@ export function useTranslation() {
             return source[key];
         }
 
-        // 2. Búsqueda anidada (ej. { auth: { email: "..." } })
+        // 2. Búsqueda anidada (ej. { dashboard: { title: "..." } })
         const parts = key.split('.');
         let current = source;
         for (const part of parts) {
@@ -27,7 +30,10 @@ export function useTranslation() {
     };
 
     const t = (key, replacements = {}, options = {}) => {
-        let value = resolveKey(dict, key);
+        let value =
+            resolveKey(serverDict, key) ??
+            resolveKey(localDict, key) ??
+            resolveKey(translations.es, key);
 
         if (value === undefined || value === null) {
             value = options.defaultValue ?? key;
@@ -42,5 +48,5 @@ export function useTranslation() {
         return value;
     };
 
-    return { t, locale };
+    return { t, locale: shortLocale, fullLocale: rawLocale };
 }
