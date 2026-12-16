@@ -81,8 +81,12 @@ class PriceListImportService
 
     private function spreadsheetToText(UploadedFile $file): string
     {
-        $extension = strtolower($file->getClientOriginalExtension());
-        $path = $file->getRealPath();
+        $extension = strtolower((string) $file->getClientOriginalExtension());
+        $path = (string) $file->getRealPath();
+
+        if ($path === '' || !is_readable($path)) {
+            return '';
+        }
 
         if ($extension === 'csv' || $extension === 'txt') {
             $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
@@ -105,11 +109,18 @@ class PriceListImportService
             return implode("\n", $rows);
         }
 
-        if ($extension === 'xlsx' && class_exists(ZipArchive::class)) {
+        $headerBytes = (string) file_get_contents($path, false, null, 0, 2);
+        $isZipArchive = ($headerBytes === 'PK');
+
+        if (($extension === 'xlsx' || $isZipArchive) && extension_loaded('zip') && class_exists(ZipArchive::class)) {
             $extracted = $this->readXlsxWithZip($path);
             if ($extracted !== '') {
                 return $extracted;
             }
+        }
+
+        if ($isZipArchive) {
+            return '';
         }
 
         $content = (string) file_get_contents($path);
@@ -142,7 +153,7 @@ class PriceListImportService
             }
         }
 
-        $sheetEntry = 'xl/worksheets/sheet1.xml';
+        $sheetEntries = [];
         $relsXml = $zip->getFromName('xl/_rels/workbook.xml.rels');
         if ($relsXml !== false) {
             $domRels = new DOMDocument();
@@ -151,60 +162,69 @@ class PriceListImportService
                     $type = $rel->getAttribute('Type');
                     if (str_contains($type, '/worksheet')) {
                         $target = ltrim($rel->getAttribute('Target'), '/');
-                        $sheetEntry = str_starts_with($target, 'xl/') ? $target : 'xl/' . $target;
-                        break;
+                        $sheetEntries[] = str_starts_with($target, 'xl/') ? $target : 'xl/' . $target;
                     }
                 }
             }
         }
 
-        $sheetXml = $zip->getFromName($sheetEntry);
-        $zip->close();
-
-        if ($sheetXml === false) {
-            return '';
-        }
-
-        $domSheet = new DOMDocument();
-        if (!@$domSheet->loadXML($sheetXml)) {
-            return '';
+        if (!in_array('xl/worksheets/sheet1.xml', $sheetEntries, true)) {
+            $sheetEntries[] = 'xl/worksheets/sheet1.xml';
         }
 
         $rows = [];
         $count = 0;
 
-        foreach ($domSheet->getElementsByTagName('row') as $row) {
-            if ($count >= 400) {
-                break;
+        foreach ($sheetEntries as $entry) {
+            $sheetXml = $zip->getFromName($entry);
+            if ($sheetXml === false) {
+                continue;
             }
 
-            $cells = [];
-            foreach ($row->getElementsByTagName('c') as $c) {
-                $type = $c->getAttribute('t');
-                $val = '';
+            $domSheet = new DOMDocument();
+            if (!@$domSheet->loadXML($sheetXml)) {
+                continue;
+            }
 
-                if ($type === 'inlineStr') {
-                    foreach ($c->getElementsByTagName('t') as $tNode) {
-                        $val .= $tNode->textContent;
-                    }
-                } else {
-                    $vNodes = $c->getElementsByTagName('v');
-                    $rawVal = $vNodes->length > 0 ? $vNodes->item(0)->textContent : '';
-                    if ($type === 's' && isset($sharedStrings[(int) $rawVal])) {
-                        $val = $sharedStrings[(int) $rawVal];
-                    } else {
-                        $val = $rawVal;
-                    }
+            foreach ($domSheet->getElementsByTagName('row') as $row) {
+                if ($count >= 400) {
+                    break 2;
                 }
 
-                $cells[] = trim($val);
+                $cells = [];
+                foreach ($row->getElementsByTagName('c') as $c) {
+                    $type = $c->getAttribute('t');
+                    $val = '';
+
+                    if ($type === 'inlineStr') {
+                        foreach ($c->getElementsByTagName('t') as $tNode) {
+                            $val .= $tNode->textContent;
+                        }
+                    } else {
+                        $vNodes = $c->getElementsByTagName('v');
+                        $rawVal = $vNodes->length > 0 ? $vNodes->item(0)->textContent : '';
+                        if ($type === 's' && isset($sharedStrings[(int) $rawVal])) {
+                            $val = $sharedStrings[(int) $rawVal];
+                        } else {
+                            $val = $rawVal;
+                        }
+                    }
+
+                    $cells[] = trim($val);
+                }
+
+                if (implode('', $cells) !== '') {
+                    $rows[] = implode(' | ', $cells);
+                    $count++;
+                }
             }
 
-            if (implode('', $cells) !== '') {
-                $rows[] = implode(' | ', $cells);
-                $count++;
+            if (count($rows) > 0) {
+                break;
             }
         }
+
+        $zip->close();
 
         return implode("\n", $rows);
     }
