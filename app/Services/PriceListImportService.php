@@ -5,21 +5,32 @@ namespace App\Services;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use ZipArchive;
 
 class PriceListImportService
 {
     private string $apiKey;
-    private string $model;
+    private array $candidateModels;
 
     public function __construct()
     {
         $this->apiKey = (string) config('services.gemini.key', env('GEMINI_API_KEY', ''));
-        $this->model = (string) config('services.gemini.model', env('GEMINI_MODEL', 'gemini-3.5-flash-lite'));
+        $primary = (string) config('services.gemini.model', env('GEMINI_MODEL', 'gemini-3.5-flash-lite'));
+
+        $this->candidateModels = array_values(array_unique(array_filter([
+            $primary,
+            'gemini-3.5-flash-lite',
+            'gemini-2.5-flash-lite',
+        ])));
     }
 
     public function extractFromSpreadsheet(UploadedFile $file, string $currency = 'ARS'): array
     {
         $rawText = $this->spreadsheetToText($file);
+
+        if (trim($rawText) === '') {
+            throw new RuntimeException('No se pudieron leer filas con datos en la planilla.');
+        }
 
         $prompt = "Extrae y normaliza la lista de insumos, materiales, herramientas o servicios desde estos datos tabulares.\n"
             . "Moneda esperada por defecto si no se indica otra: {$currency}.\n"
@@ -93,6 +104,14 @@ class PriceListImportService
             return implode("\n", $rows);
         }
 
+        // Lector nativo de .xlsx mediante ZipArchive + SimpleXML
+        if ($extension === 'xlsx' && class_exists(ZipArchive::class)) {
+            $extracted = $this->readXlsxWithZip($path);
+            if ($extracted !== '') {
+                return $extracted;
+            }
+        }
+
         $content = (string) file_get_contents($path);
         $clean = preg_replace('/[^\P{C}\n\t]+/u', ' ', $content) ?? '';
         $lines = preg_split('/\r\n|\r|\n/', $clean) ?: [];
@@ -101,13 +120,76 @@ class PriceListImportService
         return implode("\n", array_slice(array_values($nonEmpty), 0, 300));
     }
 
+    private function readXlsxWithZip(string $path): string
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            return '';
+        }
+
+        $sharedStrings = [];
+        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+        if ($sharedXml !== false) {
+            $xml = @simplexml_load_string($sharedXml);
+            if ($xml !== false) {
+                foreach ($xml->si as $si) {
+                    if (isset($si->t)) {
+                        $sharedStrings[] = (string) $si->t;
+                    } else {
+                        $text = '';
+                        foreach ($si->r as $run) {
+                            $text .= (string) $run->t;
+                        }
+                        $sharedStrings[] = $text;
+                    }
+                }
+            }
+        }
+
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        if ($sheetXml === false) {
+            return '';
+        }
+
+        $sheet = @simplexml_load_string($sheetXml);
+        if ($sheet === false || !isset($sheet->sheetData->row)) {
+            return '';
+        }
+
+        $rows = [];
+        $count = 0;
+        foreach ($sheet->sheetData->row as $row) {
+            if ($count >= 400) {
+                break;
+            }
+            $cells = [];
+            foreach ($row->c as $c) {
+                $type = (string) $c['t'];
+                $val = (string) $c->v;
+                if ($type === 's' && isset($sharedStrings[(int) $val])) {
+                    $cells[] = trim($sharedStrings[(int) $val]);
+                } elseif ($type === 'inlineStr' && isset($c->is->t)) {
+                    $cells[] = trim((string) $c->is->t);
+                } else {
+                    $cells[] = trim($val);
+                }
+            }
+            if (implode('', $cells) !== '') {
+                $rows[] = implode(' | ', $cells);
+                $count++;
+            }
+        }
+
+        return implode("\n", $rows);
+    }
+
     private function callGeminiStructured(array $parts, bool $useWebSearch = false): array
     {
         if ($this->apiKey === '') {
             throw new RuntimeException('No está configurada la API key de Gemini.');
         }
-
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$this->model}:generateContent?key={$this->apiKey}";
 
         $payload = [
             'contents' => [
@@ -152,10 +234,42 @@ class PriceListImportService
             ];
         }
 
-        $response = Http::timeout(60)->post($url, $payload);
+        $lastStatus = null;
+        $lastBody = '';
+        $response = null;
 
-        if ($response->failed()) {
-            throw new RuntimeException('Error al consultar Gemini: ' . $response->body());
+        foreach ($this->candidateModels as $model) {
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$this->apiKey}";
+            $attempt = Http::timeout(60)->post($url, $payload);
+
+            if ($attempt->successful()) {
+                $response = $attempt;
+                break;
+            }
+
+            $lastStatus = $attempt->status();
+            $lastBody = $attempt->body();
+
+            // Si es sobrecarga temporal (503) o límite en este modelo (429), probar el siguiente modelo
+            if (in_array($lastStatus, [429, 503], true)) {
+                usleep(400000); // 400ms
+                continue;
+            }
+
+            break;
+        }
+
+        if ($response === null) {
+            if ($lastStatus === 503) {
+                throw new RuntimeException('Los servidores de Gemini están con alta demanda temporal. Probá nuevamente en unos segundos.');
+            }
+            if ($lastStatus === 429) {
+                if ($useWebSearch) {
+                    throw new RuntimeException('Se alcanzó el límite de cuota para búsqueda web en tu plan actual de Gemini API. Podés importar desde Excel/CSV o PDF, o revisar tu cuota en Google AI Studio.');
+                }
+                throw new RuntimeException('Se alcanzó el límite temporal de solicitudes de Gemini API. Esperá un momento y volvé a intentar.');
+            }
+            throw new RuntimeException('Error al consultar Gemini: ' . $lastBody);
         }
 
         $candidateParts = $response->json('candidates.0.content.parts', []);
