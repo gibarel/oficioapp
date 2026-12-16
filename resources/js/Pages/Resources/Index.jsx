@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
 import { useState, useMemo } from 'react';
 import { useTranslation } from '@/Hooks/useTranslation';
+import PriceListImportModal from '@/Components/PriceListImportModal';
 
 export default function Index({ auth, resources, flash }) {
     const { t, locale } = useTranslation();
@@ -19,6 +20,7 @@ export default function Index({ auth, resources, flash }) {
     });
 
     const [isEditing, setIsEditing] = useState(false);
+    const [isImportOpen, setIsImportOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
 
@@ -85,9 +87,18 @@ export default function Index({ auth, resources, flash }) {
         <AuthenticatedLayout
             user={auth.user}
             header={
-                <h2 className="text-xl font-bold leading-tight text-slate-900 tracking-tight">
-                    {t('dashboard.resourcesTitle', { defaultValue: 'Insumos y Recursos' })}
-                </h2>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <h2 className="text-xl font-bold leading-tight text-slate-900 tracking-tight">
+                        {t('dashboard.resourcesTitle', { defaultValue: 'Insumos y Recursos' })}
+                    </h2>
+                    <button
+                        type="button"
+                        onClick={() => setIsImportOpen(true)}
+                        className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-sm"
+                    >
+                        ✨ Importar lista con IA
+                    </button>
+                </div>
             }
         >
             <Head title={t('dashboard.resourcesTitle', { defaultValue: 'Insumos y Recursos' })} />
@@ -276,6 +287,11 @@ export default function Index({ auth, resources, flash }) {
                     </div>
                 </div>
             </div>
+
+            <PriceListImportModal
+                open={isImportOpen}
+                onClose={() => setIsImportOpen(false)}
+            />
         </AuthenticatedLayout>
     );
 }

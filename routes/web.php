@@ -80,6 +80,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Formulas
     Route::resource('formulas', FormulaController::class)->only(['index', 'store', 'update', 'destroy']);
+
+    //importador
+    Route::post('/resources/import/extract', [App\Http\Controllers\PriceListImportController::class, 'extract'])
+    ->name('resources.import.extract');
+    Route::post('/resources/import/confirm', [App\Http\Controllers\PriceListImportController::class, 'confirm'])
+    ->name('resources.import.confirm');
+
 });
 
 require __DIR__.'/auth.php';
