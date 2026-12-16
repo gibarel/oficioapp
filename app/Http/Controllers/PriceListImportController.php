@@ -6,6 +6,8 @@ use App\Models\Resource;
 use App\Services\PriceListImportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class PriceListImportController extends Controller
 {
@@ -17,19 +19,35 @@ class PriceListImportController extends Controller
             'query' => 'nullable|string|max:1000',
         ]);
 
+        if ($validated['source_type'] === 'spreadsheet') {
+            $request->validate(['file' => 'required|file|mimes:csv,txt,xlsx,xls|max:10240']);
+        } elseif ($validated['source_type'] === 'pdf') {
+            $request->validate(['file' => 'required|file|mimes:pdf|max:10240']);
+        } else {
+            $request->validate(['query' => 'required|string|min:2|max:1000']);
+        }
+
         $user = $request->user();
         $currency = $user->profile->currency ?? 'ARS';
         $regionContext = $user->profile->address ?? null;
 
-        if ($validated['source_type'] === 'spreadsheet') {
-            $request->validate(['file' => 'required|file|mimes:csv,txt,xlsx,xls|max:10240']);
-            $result = $importer->extractFromSpreadsheet($request->file('file'), $currency);
-        } elseif ($validated['source_type'] === 'pdf') {
-            $request->validate(['file' => 'required|file|mimes:pdf|max:10240']);
-            $result = $importer->extractFromPdf($request->file('file'), $currency);
-        } else {
-            $request->validate(['query' => 'required|string|min:2|max:1000']);
-            $result = $importer->searchWebPrices($validated['query'], $currency, $regionContext);
+        try {
+            if ($validated['source_type'] === 'spreadsheet') {
+                $result = $importer->extractFromSpreadsheet($request->file('file'), $currency);
+            } elseif ($validated['source_type'] === 'pdf') {
+                $result = $importer->extractFromPdf($request->file('file'), $currency);
+            } else {
+                $result = $importer->searchWebPrices($validated['query'], $currency, $regionContext);
+            }
+        } catch (Throwable $e) {
+            Log::warning('Error en PriceListImportController@extract', [
+                'source_type' => $validated['source_type'],
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => $e->getMessage() ?: 'No se pudieron extraer los ítems.',
+            ], 422);
         }
 
         // Respetar el scope available_for_user del modelo Resource
@@ -83,46 +101,56 @@ class PriceListImportController extends Controller
         $created = 0;
         $updated = 0;
 
-        DB::transaction(function () use ($validated, $user, &$created, &$updated) {
-            foreach ($validated['items'] as $row) {
-                $attributes = [
-                    'type' => $row['type'],
-                    'name' => trim($row['name']),
-                    'use_unit' => trim($row['use_unit']) ?: 'u.',
-                    'unit_value' => (float) $row['unit_value'],
-                    'purchase_unit' => $row['purchase_unit'] ?? null,
-                    'conversion_factor' => $row['conversion_factor'] ?? null,
-                    'acquisition_cost' => $row['acquisition_cost'] ?? null,
-                    'useful_life_months' => $row['useful_life_months'] ?? null,
-                    'estimated_monthly_use_hours' => $row['estimated_monthly_use_hours'] ?? null,
-                ];
+        try {
+            DB::transaction(function () use ($validated, $user, &$created, &$updated) {
+                foreach ($validated['items'] as $row) {
+                    $attributes = [
+                        'type' => $row['type'],
+                        'name' => trim($row['name']),
+                        'use_unit' => trim($row['use_unit']) ?: 'u.',
+                        'unit_value' => (float) $row['unit_value'],
+                        'purchase_unit' => $row['purchase_unit'] ?? null,
+                        'conversion_factor' => $row['conversion_factor'] ?? null,
+                        'acquisition_cost' => $row['acquisition_cost'] ?? null,
+                        'useful_life_months' => $row['useful_life_months'] ?? null,
+                        'estimated_monthly_use_hours' => $row['estimated_monthly_use_hours'] ?? null,
+                    ];
 
-                if (($row['action'] ?? 'create') === 'update' && !empty($row['existing_resource_id'])) {
-                    $existing = Resource::where('user_id', $user->id)
-                        ->where('id', $row['existing_resource_id'])
-                        ->first();
+                    if (($row['action'] ?? 'create') === 'update' && !empty($row['existing_resource_id'])) {
+                        $existing = Resource::where('user_id', $user->id)
+                            ->where('id', $row['existing_resource_id'])
+                            ->first();
 
-                    if ($existing) {
-                        $existing->fill($attributes);
-                        $existing->user_id = $user->id;
-                        $existing->hourly_depreciation_rate = $existing->type === 'asset'
-                            ? $existing->calculateDepreciationRate()
-                            : null;
-                        $existing->save();
-                        $updated++;
-                        continue;
+                        if ($existing) {
+                            $existing->fill($attributes);
+                            $existing->user_id = $user->id;
+                            $existing->hourly_depreciation_rate = $existing->type === 'asset'
+                                ? $existing->calculateDepreciationRate()
+                                : null;
+                            $existing->save();
+                            $updated++;
+                            continue;
+                        }
                     }
-                }
 
-                $newResource = new Resource($attributes);
-                $newResource->user_id = $user->id;
-                $newResource->hourly_depreciation_rate = $newResource->type === 'asset'
-                    ? $newResource->calculateDepreciationRate()
-                    : null;
-                $newResource->save();
-                $created++;
-            }
-        });
+                    $newResource = new Resource($attributes);
+                    $newResource->user_id = $user->id;
+                    $newResource->hourly_depreciation_rate = $newResource->type === 'asset'
+                        ? $newResource->calculateDepreciationRate()
+                        : null;
+                    $newResource->save();
+                    $created++;
+                }
+            });
+        } catch (Throwable $e) {
+            Log::error('Error en PriceListImportController@confirm', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => 'No se pudieron guardar los insumos en la base de datos.',
+            ], 422);
+        }
 
         return response()->json([
             'message' => "Importación completada: {$created} creados, {$updated} actualizados.",
