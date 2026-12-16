@@ -14,7 +14,7 @@ class PriceListImportService
     public function __construct()
     {
         $this->apiKey = (string) config('services.gemini.key', env('GEMINI_API_KEY', ''));
-        $this->model = (string) config('services.gemini.model', env('GEMINI_MODEL', 'gemini-2.5-flash'));
+        $this->model = (string) config('services.gemini.model', env('GEMINI_MODEL', 'gemini-3.5-flash-lite'));
     }
 
     public function extractFromSpreadsheet(UploadedFile $file, string $currency = 'ARS'): array
@@ -27,7 +27,7 @@ class PriceListImportService
             . "Ignorá filas vacías, encabezados repetidos o subtotales que no sean un ítem.\n\n"
             . "Datos:\n{$rawText}";
 
-        return $this->callGeminiStructured($prompt);
+        return $this->callGeminiStructured([['text' => $prompt]], useWebSearch: false);
     }
 
     public function extractFromPdf(UploadedFile $file, string $currency = 'ARS'): array
@@ -49,7 +49,7 @@ class PriceListImportService
             ],
         ];
 
-        return $this->callGeminiStructuredWithParts($parts);
+        return $this->callGeminiStructured($parts, useWebSearch: false);
     }
 
     public function searchWebPrices(string $query, string $currency = 'ARS', ?string $regionContext = null): array
@@ -61,7 +61,7 @@ class PriceListImportService
             . "Moneda deseada: {$currency}.\n"
             . "Devolvé los productos, materiales o herramientas encontrados con un precio unitario numérico estimado/observado, unidad, proveedor o fuente y notas breves sobre si es precio minorista, pack o referencia.";
 
-        return $this->callGeminiStructuredWithParts(
+        return $this->callGeminiStructured(
             [['text' => $prompt]],
             useWebSearch: true
         );
@@ -77,7 +77,6 @@ class PriceListImportService
             return implode("\n", array_slice($lines, 0, 400));
         }
 
-        // Si tenés PhpSpreadsheet instalado, descomentalo; si no, lee como texto delimitado básico
         if (class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
             $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
             $sheet = $spreadsheet->getActiveSheet();
@@ -102,47 +101,13 @@ class PriceListImportService
         return implode("\n", array_slice(array_values($nonEmpty), 0, 300));
     }
 
-    private function callGeminiStructured(string $prompt): array
-    {
-        return $this->callGeminiStructuredWithParts([['text' => $prompt]], useWebSearch: false);
-    }
-
-    private function callGeminiStructuredWithParts(array $parts, bool $useWebSearch = false): array
+    private function callGeminiStructured(array $parts, bool $useWebSearch = false): array
     {
         if ($this->apiKey === '') {
             throw new RuntimeException('No está configurada la API key de Gemini.');
         }
 
         $url = "https://generativelanguage.googleapis.com/v1beta/models/{$this->model}:generateContent?key={$this->apiKey}";
-
-        $generationConfig = [
-            'responseMimeType' => 'application/json',
-            'responseSchema' => [
-                'type' => 'OBJECT',
-                'properties' => [
-                    'items' => [
-                        'type' => 'ARRAY',
-                        'items' => [
-                            'type' => 'OBJECT',
-                            'properties' => [
-                                'name' => ['type' => 'STRING'],
-                                'type' => [
-                                    'type' => 'STRING',
-                                    'enum' => ['material', 'labor', 'asset', 'service', 'extra'],
-                                ],
-                                'unit' => ['type' => 'STRING'],
-                                'price' => ['type' => 'NUMBER'],
-                                'currency' => ['type' => 'STRING'],
-                                'source' => ['type' => 'STRING'],
-                                'notes' => ['type' => 'STRING'],
-                            ],
-                            'required' => ['name', 'type', 'unit', 'price'],
-                        ],
-                    ],
-                ],
-                'required' => ['items'],
-            ],
-        ];
 
         $payload = [
             'contents' => [
@@ -151,7 +116,34 @@ class PriceListImportService
                     'parts' => $parts,
                 ],
             ],
-            'generationConfig' => $generationConfig,
+            'generationConfig' => [
+                'responseMimeType' => 'application/json',
+                'responseSchema' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'items' => [
+                            'type' => 'ARRAY',
+                            'items' => [
+                                'type' => 'OBJECT',
+                                'properties' => [
+                                    'name' => ['type' => 'STRING'],
+                                    'type' => [
+                                        'type' => 'STRING',
+                                        'enum' => ['material', 'labor', 'asset', 'service', 'extra'],
+                                    ],
+                                    'unit' => ['type' => 'STRING'],
+                                    'price' => ['type' => 'NUMBER'],
+                                    'currency' => ['type' => 'STRING'],
+                                    'source' => ['type' => 'STRING'],
+                                    'notes' => ['type' => 'STRING'],
+                                ],
+                                'required' => ['name', 'type', 'unit', 'price'],
+                            ],
+                        ],
+                    ],
+                    'required' => ['items'],
+                ],
+            ],
         ];
 
         if ($useWebSearch) {
