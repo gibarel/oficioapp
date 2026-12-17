@@ -60,11 +60,19 @@ class PriceListImportController extends Controller
             ->sortByDesc(fn ($r) => $r->user_id === $user->id ? 1 : 0)
             ->keyBy(fn ($r) => mb_strtolower(trim((string) $r->name)));
 
-        $enrichedItems = array_map(function ($item) use ($existingByLowerName, $currency) {
+                $enrichedItems = array_map(function ($item) use ($existingByLowerName, $currency) {
             $match = $existingByLowerName->get(mb_strtolower(trim($item['name'])));
             $isOwn = $match && $match->user_id !== null;
+            $unit = trim((string) ($item['use_unit'] ?? $item['unit'] ?? 'u.')) ?: 'u.';
+            $price = is_numeric($item['unit_value'] ?? $item['price'] ?? null)
+                ? round((float) ($item['unit_value'] ?? $item['price']), 2)
+                : 0.0;
 
             return array_merge($item, [
+                'unit' => $unit,
+                'price' => $price,
+                'use_unit' => $unit,
+                'unit_value' => $price,
                 'selected' => true,
                 'currency' => $item['currency'] ?: $currency,
                 'existing_resource_id' => $match?->id,
@@ -73,6 +81,7 @@ class PriceListImportController extends Controller
                 'action' => $isOwn ? 'update' : 'create',
             ]);
         }, $result['items']);
+
 
         return response()->json([
             'items' => $enrichedItems,
