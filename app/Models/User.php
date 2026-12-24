@@ -18,6 +18,9 @@ class User extends Authenticatable
         'password',
         'phone',
         'locale',
+        'is_admin',
+        'last_login_at',
+        'last_login_ip',
     ];
 
     protected $hidden = [
@@ -30,6 +33,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_admin' => 'boolean',
+            'last_login_at' => 'datetime',
         ];
     }
 
@@ -53,6 +58,16 @@ class User extends Authenticatable
         return $this->hasMany(Budget::class);
     }
 
+    public function formulas(): HasMany
+    {
+        return $this->hasMany(Formula::class);
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
     public function expenses(): HasMany
     {
         return $this->hasMany(Expense::class);
@@ -65,6 +80,11 @@ class User extends Authenticatable
 
     public function clients(): HasMany
     {
-    return $this->hasMany(Client::class);
+        return $this->hasMany(Client::class);
+    }
+
+    public function loginLogs(): HasMany
+    {
+        return $this->hasMany(UserLoginLog::class);
     }
 }

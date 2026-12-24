@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ResourceController;
@@ -81,12 +82,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Formulas
     Route::resource('formulas', FormulaController::class)->only(['index', 'store', 'update', 'destroy']);
 
-    //importador
+    // importador
     Route::post('/resources/import/extract', [App\Http\Controllers\PriceListImportController::class, 'extract'])
-    ->name('resources.import.extract');
+        ->name('resources.import.extract');
     Route::post('/resources/import/confirm', [App\Http\Controllers\PriceListImportController::class, 'confirm'])
-    ->name('resources.import.confirm');
+        ->name('resources.import.confirm');
 
+    // Consola privada de administración (solo URL directa + is_admin)
+    Route::middleware('admin')
+        ->prefix('ops-console')
+        ->name('admin.')
+        ->group(function () {
+            Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+            Route::get('/users/{user}', [AdminDashboardController::class, 'showUser'])->name('users.show');
+        });
 });
 
 require __DIR__.'/auth.php';

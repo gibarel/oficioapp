@@ -13,7 +13,7 @@ class PriceListImportService
     private string $apiKey;
     private array $candidateModels;
 
-    public function __construct()
+        public function __construct()
     {
         $this->apiKey = (string) config('services.gemini.key', env('GEMINI_API_KEY', ''));
         $primary = (string) config('services.gemini.model', env('GEMINI_MODEL', 'gemini-3.5-flash-lite'));
@@ -21,9 +21,9 @@ class PriceListImportService
         $this->candidateModels = array_values(array_unique(array_filter([
             $primary,
             'gemini-3.5-flash-lite',
-            'gemini-2.5-flash-lite',
         ])));
     }
+
 
     public function extractFromSpreadsheet(UploadedFile $file, string $currency = 'ARS'): array
     {
