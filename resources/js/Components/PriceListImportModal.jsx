@@ -29,9 +29,8 @@ export default function PriceListImportModal({ open, onClose }) {
                 formData.append('file', file);
             }
 
-            const { data } = await axios.post(route('resources.import.extract'), formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
+            const { data } = await axios.post(route('resources.import.extract'), formData);
+
 
             setItems(data.items || []);
             setSources(data.sources || []);

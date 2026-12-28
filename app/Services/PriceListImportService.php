@@ -27,7 +27,17 @@ class PriceListImportService
 
     public function extractFromSpreadsheet(UploadedFile $file, string $currency = 'ARS'): array
     {
-        $rawText = $this->spreadsheetToText($file);
+         $rawText = $this->spreadsheetToText($file);
+
+        \Illuminate\Support\Facades\Log::debug('PriceListImportService spreadsheet preview', [
+            'filename' => $file->getClientOriginalName(),
+            'ext' => $file->getClientOriginalExtension(),
+            'size' => $file->getSize(),
+            'chars' => mb_strlen($rawText),
+            'sample' => mb_substr($rawText, 0, 500),
+        ]);
+
+
 
         if (trim($rawText) === '') {
             throw new RuntimeException('No se pudieron leer filas con datos en la planilla.');
