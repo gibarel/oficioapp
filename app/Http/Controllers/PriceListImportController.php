@@ -60,7 +60,7 @@ class PriceListImportController extends Controller
             ->sortByDesc(fn ($r) => $r->user_id === $user->id ? 1 : 0)
             ->keyBy(fn ($r) => mb_strtolower(trim((string) $r->name)));
 
-                $enrichedItems = array_map(function ($item) use ($existingByLowerName, $currency) {
+        $enrichedItems = array_map(function ($item) use ($existingByLowerName, $currency) {
             $match = $existingByLowerName->get(mb_strtolower(trim($item['name'])));
             $isOwn = $match && $match->user_id !== null;
             $unit = trim((string) ($item['use_unit'] ?? $item['unit'] ?? 'u.')) ?: 'u.';
@@ -82,7 +82,6 @@ class PriceListImportController extends Controller
             ]);
         }, $result['items']);
 
-
         return response()->json([
             'items' => $enrichedItems,
             'sources' => $result['sources'] ?? [],
@@ -98,7 +97,7 @@ class PriceListImportController extends Controller
             'items.*.use_unit' => 'required|string|max:50',
             'items.*.unit_value' => 'required|numeric|min:0',
             'items.*.purchase_unit' => 'nullable|string|max:50',
-            'items.*.conversion_factor' => 'nullable|numeric|min:0.0001',
+            'items.*.conversion_factor' => 'nullable|numeric|min:0',
             'items.*.acquisition_cost' => 'nullable|numeric|min:0',
             'items.*.useful_life_months' => 'nullable|integer|min:1',
             'items.*.estimated_monthly_use_hours' => 'nullable|integer|min:1',
@@ -113,13 +112,21 @@ class PriceListImportController extends Controller
         try {
             DB::transaction(function () use ($validated, $user, &$created, &$updated) {
                 foreach ($validated['items'] as $row) {
+                    $conversionFactor = (
+                        isset($row['conversion_factor'])
+                        && is_numeric($row['conversion_factor'])
+                        && (float) $row['conversion_factor'] > 0
+                    )
+                        ? (float) $row['conversion_factor']
+                        : 1.0;
+
                     $attributes = [
                         'type' => $row['type'],
                         'name' => trim($row['name']),
                         'use_unit' => trim($row['use_unit']) ?: 'u.',
                         'unit_value' => (float) $row['unit_value'],
                         'purchase_unit' => $row['purchase_unit'] ?? null,
-                        'conversion_factor' => $row['conversion_factor'] ?? null,
+                        'conversion_factor' => $conversionFactor,
                         'acquisition_cost' => $row['acquisition_cost'] ?? null,
                         'useful_life_months' => $row['useful_life_months'] ?? null,
                         'estimated_monthly_use_hours' => $row['estimated_monthly_use_hours'] ?? null,
