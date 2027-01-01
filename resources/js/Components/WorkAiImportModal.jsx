@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 
+const CATEGORY_DEFAULTS = [
+    'Albañilería',
+    'Pintura',
+    'Durlock / Seco',
+    'Electricidad',
+    'Plomería',
+    'Bioconstrucción',
+    'Herrería',
+    'Techos',
+];
+
 const VARIABLE_OPTIONS = [
     { key: 'largo', label: 'Largo (m)' },
     { key: 'alto', label: 'Alto (m)' },
@@ -34,10 +45,28 @@ const JSON_EXAMPLE = `{
   ]
 }`;
 
-export default function WorkAiImportModal({ open, onClose, onSuccess }) {
+const emptyRow = () => ({
+    name: '',
+    type: 'material',
+    use_unit: 'u',
+    unit_value: 0,
+    conversion_factor: 1,
+    formula_expression: '1',
+    notes: '',
+    selected: true,
+    existing_resource_id: null,
+    resource_action: 'create',
+});
+
+export default function WorkAiImportModal({ open, onClose, onSuccess, categories = [] }) {
+    const categoryOptions = Array.from(
+        new Set([...CATEGORY_DEFAULTS, ...(categories || [])].filter(Boolean))
+    );
+
     const [tab, setTab] = useState('form'); // 'form' | 'json'
+    const [isCustomCategory, setIsCustomCategory] = useState(false);
     const [form, setForm] = useState({
-        category: 'Albañilería',
+        category: categoryOptions[0] || 'Albañilería',
         name: '',
         unit: 'm2',
         primary_material: '',
@@ -54,6 +83,13 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
     const [errorMsg, setErrorMsg] = useState('');
 
     if (!open) return null;
+
+    const handleClose = () => {
+        setErrorMsg('');
+        setTemplate(null);
+        setIsCustomCategory(false);
+        onClose?.();
+    };
 
     const toggleArrayValue = (field, value) => {
         setForm((prev) => {
@@ -89,14 +125,30 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
         });
     };
 
+    const handleAddRow = () => {
+        setTemplate((prev) => ({
+            ...prev,
+            items: [...(prev?.items || []), emptyRow()],
+        }));
+    };
+
+    const handleRemoveRow = (index) => {
+        setTemplate((prev) => ({
+            ...prev,
+            items: prev.items.filter((_, i) => i !== index),
+        }));
+    };
+
     const handleConfirm = async () => {
         if (!template) return;
         setErrorMsg('');
         setSaving(true);
         try {
-            const selectedItems = template.items.filter((i) => i.selected !== false);
+            const selectedItems = (template.items || []).filter(
+                (i) => i.selected !== false && String(i.name || '').trim() !== ''
+            );
             if (!selectedItems.length) {
-                setErrorMsg('Seleccioná al menos un ítem para guardar el trabajo.');
+                setErrorMsg('Completá y seleccioná al menos un ítem para guardar el trabajo.');
                 setSaving(false);
                 return;
             }
@@ -107,7 +159,7 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                 items: selectedItems,
             });
             onSuccess?.(data);
-            onClose();
+            handleClose();
         } catch (err) {
             setErrorMsg(err?.response?.data?.message || 'No se pudo guardar el trabajo.');
         } finally {
@@ -125,7 +177,11 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                             Generá insumos, horas y herramientas sin cargar todo a mano.
                         </p>
                     </div>
-                    <button onClick={onClose} className="rounded px-2 py-1 text-sm text-gray-600 hover:bg-gray-100">
+                    <button
+                        type="button"
+                        onClick={handleClose}
+                        className="rounded px-2 py-1 text-sm text-gray-600 hover:bg-gray-100"
+                    >
                         Cerrar
                     </button>
                 </div>
@@ -164,17 +220,33 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                                 <div>
                                     <label className="block text-xs font-medium text-gray-700">Rubro</label>
                                     <select
-                                        value={form.category}
-                                        onChange={(e) => setForm({ ...form, category: e.target.value })}
+                                        value={isCustomCategory ? '__custom__' : form.category}
+                                        onChange={(e) => {
+                                            if (e.target.value === '__custom__') {
+                                                setIsCustomCategory(true);
+                                                setForm({ ...form, category: '' });
+                                            } else {
+                                                setIsCustomCategory(false);
+                                                setForm({ ...form, category: e.target.value });
+                                            }
+                                        }}
                                         className="mt-1 w-full rounded-lg border-gray-300 text-sm"
                                     >
-                                        <option>Albañilería</option>
-                                        <option>Pintura</option>
-                                        <option>Durlock / Seco</option>
-                                        <option>Electricidad</option>
-                                        <option>Plomería</option>
-                                        <option>Bioconstrucción</option>
+                                        {categoryOptions.map((cat) => (
+                                            <option key={cat} value={cat}>{cat}</option>
+                                        ))}
+                                        <option value="__custom__">+ Otro rubro...</option>
                                     </select>
+                                    {isCustomCategory && (
+                                        <input
+                                            type="text"
+                                            required
+                                            value={form.category}
+                                            onChange={(e) => setForm({ ...form, category: e.target.value })}
+                                            placeholder="Escribí el nuevo rubro"
+                                            className="mt-2 w-full rounded-lg border-gray-300 text-sm"
+                                        />
+                                    )}
                                 </div>
                                 <div className="md:col-span-2">
                                     <label className="block text-xs font-medium text-gray-700">Nombre del trabajo</label>
@@ -298,6 +370,14 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
 
                         <div className="flex justify-end gap-2 pt-2">
                             <button
+                                type="button"
+                                onClick={handleClose}
+                                disabled={loading}
+                                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                                Cancelar
+                            </button>
+                            <button
                                 type="submit"
                                 disabled={loading}
                                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
@@ -326,6 +406,19 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                             />
                         </div>
 
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-medium text-gray-600">
+                                Ítems de la plantilla ({template.items.length})
+                            </span>
+                            <button
+                                type="button"
+                                onClick={handleAddRow}
+                                className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                            >
+                                + Agregar renglón
+                            </button>
+                        </div>
+
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead>
@@ -336,6 +429,7 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                                         <th className="py-2">Unidad</th>
                                         <th className="py-2">Fórmula</th>
                                         <th className="py-2">Catálogo</th>
+                                        <th className="py-2 text-right">Quitar</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -352,11 +446,30 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                                                 <input
                                                     value={item.name}
                                                     onChange={(e) => handleItemChange(idx, 'name', e.target.value)}
+                                                    placeholder="Nombre del insumo"
                                                     className="w-full rounded border-gray-300 text-xs"
                                                 />
                                             </td>
-                                            <td className="py-2 pr-2 text-xs">{item.type}</td>
-                                            <td className="py-2 pr-2 text-xs">{item.use_unit}</td>
+                                            <td className="py-2 pr-2">
+                                                <select
+                                                    value={item.type}
+                                                    onChange={(e) => handleItemChange(idx, 'type', e.target.value)}
+                                                    className="rounded border-gray-300 text-xs"
+                                                >
+                                                    <option value="material">material</option>
+                                                    <option value="labor">labor</option>
+                                                    <option value="asset">asset</option>
+                                                    <option value="service">service</option>
+                                                    <option value="extra">extra</option>
+                                                </select>
+                                            </td>
+                                            <td className="py-2 pr-2">
+                                                <input
+                                                    value={item.use_unit}
+                                                    onChange={(e) => handleItemChange(idx, 'use_unit', e.target.value)}
+                                                    className="w-20 rounded border-gray-300 text-xs"
+                                                />
+                                            </td>
                                             <td className="py-2 pr-2">
                                                 <input
                                                     value={item.formula_expression}
@@ -378,13 +491,23 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                                                     <span className="text-emerald-700">Nuevo</span>
                                                 )}
                                             </td>
+                                            <td className="py-2 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveRow(idx)}
+                                                    className="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                                                    title="Quitar renglón"
+                                                >
+                                                    ×
+                                                </button>
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
                         </div>
 
-                        <div className="flex justify-between pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                             <button
                                 type="button"
                                 onClick={() => setTemplate(null)}
@@ -392,14 +515,24 @@ export default function WorkAiImportModal({ open, onClose, onSuccess }) {
                             >
                                 Volver al formulario
                             </button>
-                            <button
-                                type="button"
-                                disabled={saving}
-                                onClick={handleConfirm}
-                                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                            >
-                                {saving ? 'Guardando...' : 'Confirmar y crear Trabajo'}
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleClose}
+                                    disabled={saving}
+                                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={handleConfirm}
+                                    className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                    {saving ? 'Guardando...' : 'Confirmar y crear Trabajo'}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}

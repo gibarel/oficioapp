@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Formula;
 use App\Models\Resource;
 use App\Models\Work;
 use App\Services\WorkTemplateImportService;
@@ -63,13 +62,11 @@ class WorkTemplateImportController extends Controller
             ], 422);
         }
 
-        $user = $request->user();
-        $candidates = Resource::where(function ($q) use ($user) {
-            $q->where('user_id', $user->id)->orWhereNull('user_id');
-        })->get();
+        $candidates = Resource::orderBy('name')->get();
+        $userId = $request->user()->id;
 
         $existingByLowerName = $candidates
-            ->sortByDesc(fn ($r) => $r->user_id === $user->id ? 1 : 0)
+            ->sortByDesc(fn ($r) => $r->user_id === $userId ? 1 : 0)
             ->keyBy(fn ($r) => mb_strtolower(trim((string) $r->name)));
 
         $template['items'] = array_map(function ($item) use ($existingByLowerName) {
@@ -91,36 +88,66 @@ class WorkTemplateImportController extends Controller
     {
         $validated = $request->validate([
             'work.name' => 'required|string|max:200',
-            'work.category' => 'required|string|max:100',
+            'work.category' => 'nullable|string|max:100',
             'work.unit' => 'required|string|max:30',
             'work.description' => 'nullable|string|max:2000',
             'variables' => 'nullable|array',
             'items' => 'required|array|min:1',
-            'items.*.name' => 'required|string|max:255',
+            'items.*.name' => 'nullable|string|max:255',
             'items.*.type' => 'required|string|in:material,labor,asset,service,extra',
-            'items.*.use_unit' => 'required|string|max:50',
-            'items.*.unit_value' => 'required|numeric|min:0',
+            'items.*.use_unit' => 'nullable|string|max:50',
+            'items.*.unit_value' => 'nullable|numeric|min:0',
             'items.*.conversion_factor' => 'nullable|numeric|min:0',
-            'items.*.formula_expression' => 'required|string|max:200',
+            'items.*.formula_expression' => 'nullable|string|max:200',
             'items.*.resource_action' => 'nullable|string|in:reuse,clone,create',
             'items.*.existing_resource_id' => 'nullable|integer',
         ]);
 
+        $filteredItems = array_values(array_filter(
+            $validated['items'],
+            fn ($row) => trim((string) ($row['name'] ?? '')) !== ''
+        ));
+
+        if (empty($filteredItems)) {
+            return response()->json([
+                'message' => 'Completá al menos un insumo o recurso con nombre.',
+            ], 422);
+        }
+
         $user = $request->user();
-        $varKeys = collect($validated['variables'] ?? [])->pluck('key')->filter()->values()->all();
+        $varDefaults = [];
+        foreach (($validated['variables'] ?? []) as $var) {
+            if (!empty($var['key'])) {
+                $varDefaults[(string) $var['key']] = is_numeric($var['default'] ?? null)
+                    ? (float) $var['default']
+                    : 1.0;
+            }
+        }
+        $varDefaults += ['largo' => 4.0, 'alto' => 2.6, 'espesor' => 0.15, 'columnas' => 2.0, 'vanos' => 0.0];
 
         try {
-            $work = DB::transaction(function () use ($validated, $user, $service, $varKeys) {
+            $work = DB::transaction(function () use ($validated, $filteredItems, $user, $service, $varDefaults) {
+                $category = trim((string) ($validated['work']['category'] ?? ''));
+                $description = trim((string) ($validated['work']['description'] ?? ''));
+                $notes = collect([
+                    $category !== '' ? "Rubro: {$category}" : null,
+                    $description !== '' ? $description : null,
+                ])->filter()->implode(' | ');
+
                 $work = Work::create([
                     'user_id' => $user->id,
                     'name' => trim($validated['work']['name']),
-                    'category' => trim($validated['work']['category']),
-                    'unit' => trim($validated['work']['unit']),
-                    'description' => trim((string) ($validated['work']['description'] ?? '')),
-                    'variables_schema' => $validated['variables'] ?? [],
+                    'calculation_method' => 'intermediate',
+                    'reference_unit' => trim($validated['work']['unit']) ?: 'm2',
+                    'base_price' => 0,
+                    'contingency_percentage' => 0,
+                    'profit_margin_percentage' => 0,
+                    'notes' => $notes ?: null,
+                    'is_template' => true,
                 ]);
 
-                foreach ($validated['items'] as $row) {
+                $pivotData = [];
+                foreach ($filteredItems as $row) {
                     $conversion = (
                         isset($row['conversion_factor'])
                         && is_numeric($row['conversion_factor'])
@@ -131,11 +158,7 @@ class WorkTemplateImportController extends Controller
                     $action = $row['resource_action'] ?? 'create';
 
                     if ($action === 'reuse' && !empty($row['existing_resource_id'])) {
-                        $resource = Resource::where('id', $row['existing_resource_id'])
-                            ->where(function ($q) use ($user) {
-                                $q->where('user_id', $user->id)->orWhereNull('user_id');
-                            })
-                            ->first();
+                        $resource = Resource::find($row['existing_resource_id']);
                     }
 
                     if (!$resource) {
@@ -143,23 +166,31 @@ class WorkTemplateImportController extends Controller
                             'user_id' => $user->id,
                             'type' => $row['type'],
                             'name' => trim($row['name']),
-                            'use_unit' => trim($row['use_unit']) ?: 'u.',
-                            'unit_value' => (float) $row['unit_value'],
+                            'use_unit' => trim((string) ($row['use_unit'] ?? 'u')) ?: 'u',
+                            'unit_value' => isset($row['unit_value']) && is_numeric($row['unit_value']) ? (float) $row['unit_value'] : 0.0,
                             'conversion_factor' => $conversion,
                         ]);
                     }
 
-                    $expr = trim($row['formula_expression']);
-                    if (!$service->isSafeFormula($expr, $varKeys)) {
-                        $expr = '1';
+                    $expr = trim((string) ($row['formula_expression'] ?? '1'));
+                    $quantity = $service->evaluateSafeFormula($expr, $varDefaults) ?? 1.0;
+                    if ($quantity <= 0) {
+                        $quantity = 1.0;
                     }
 
-                    Formula::create([
-                        'work_id' => $work->id,
-                        'resource_id' => $resource->id,
-                        'expression' => $expr,
-                    ]);
+                    $pivotData[$resource->id] = [
+                        'quantity' => round($quantity, 4),
+                        'unit' => trim((string) ($row['use_unit'] ?? 'u')) ?: 'u',
+                        'custom_unit_value' => isset($row['unit_value']) && (float) $row['unit_value'] > 0
+                            ? (float) $row['unit_value']
+                            : null,
+                        'allocation_type' => 'direct',
+                        'allocation_value' => null,
+                        'is_client_provided' => false,
+                    ];
                 }
+
+                $work->resources()->sync($pivotData);
 
                 return $work;
             });
@@ -169,7 +200,7 @@ class WorkTemplateImportController extends Controller
             ]);
 
             return response()->json([
-                'message' => 'No se pudo guardar el trabajo y su fórmula.',
+                'message' => 'No se pudo guardar el trabajo y sus recursos.',
             ], 422);
         }
 

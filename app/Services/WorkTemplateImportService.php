@@ -154,7 +154,7 @@ PROMPT;
             $items[] = [
                 'name' => trim((string) $row['name']),
                 'type' => $type,
-                'use_unit' => trim((string) ($row['use_unit'] ?? 'u.')) ?: 'u.',
+                'use_unit' => trim((string) ($row['use_unit'] ?? 'u')) ?: 'u',
                 'unit_value' => is_numeric($row['unit_value'] ?? null) ? max(0, (float) $row['unit_value']) : 0.0,
                 'conversion_factor' => $conversion,
                 'formula_expression' => $expr,
@@ -185,7 +185,6 @@ PROMPT;
             return false;
         }
 
-        // Solo números, operadores aritméticos básicos, paréntesis, puntos, espacios y letras/guiones bajos
         if (!preg_match('/^[0-9a-zA-Z_+\-*\/().\s]+$/', $expr)) {
             return false;
         }
@@ -198,5 +197,164 @@ PROMPT;
         }
 
         return true;
+    }
+
+    public function evaluateSafeFormula(string $expr, array $vars): ?float
+    {
+        $expr = trim($expr);
+        if ($expr === '' || strlen($expr) > 200) {
+            return null;
+        }
+
+        if (!preg_match('/^[0-9a-zA-Z_+\-*\/().\s]+$/', $expr)) {
+            return null;
+        }
+
+        $replaced = preg_replace_callback('/[a-zA-Z_][a-zA-Z0-9_]*/', function ($m) use ($vars) {
+            $key = $m[0];
+            if (!array_key_exists($key, $vars)) {
+                return 'NAN';
+            }
+            return (string) (float) $vars[$key];
+        }, $expr);
+
+        if (str_contains($replaced, 'NAN')) {
+            return null;
+        }
+
+        $tokens = $this->tokenizeMath($replaced);
+        if ($tokens === null) {
+            return null;
+        }
+
+        $pos = 0;
+        $value = $this->parseAddSub($tokens, $pos);
+        if ($value === null || $pos !== count($tokens) || !is_finite($value)) {
+            return null;
+        }
+
+        return $value;
+    }
+
+    private function tokenizeMath(string $expr): ?array
+    {
+        $tokens = [];
+        $len = strlen($expr);
+        $i = 0;
+
+        while ($i < $len) {
+            $ch = $expr[$i];
+            if (ctype_space($ch)) {
+                $i++;
+                continue;
+            }
+            if (ctype_digit($ch) || $ch === '.') {
+                $start = $i;
+                while ($i < $len && (ctype_digit($expr[$i]) || $expr[$i] === '.')) {
+                    $i++;
+                }
+                $num = substr($expr, $start, $i - $start);
+                if (!is_numeric($num)) {
+                    return null;
+                }
+                $tokens[] = ['type' => 'num', 'value' => (float) $num];
+                continue;
+            }
+            if (in_array($ch, ['+', '-', '*', '/', '(', ')'], true)) {
+                $tokens[] = ['type' => 'op', 'value' => $ch];
+                $i++;
+                continue;
+            }
+            return null;
+        }
+
+        return $tokens;
+    }
+
+    private function parseAddSub(array $tokens, int &$pos): ?float
+    {
+        $left = $this->parseMulDiv($tokens, $pos);
+        if ($left === null) {
+            return null;
+        }
+
+        while ($pos < count($tokens) && in_array($tokens[$pos]['value'], ['+', '-'], true)) {
+            $op = $tokens[$pos]['value'];
+            $pos++;
+            $right = $this->parseMulDiv($tokens, $pos);
+            if ($right === null) {
+                return null;
+            }
+            $left = $op === '+' ? $left + $right : $left - $right;
+        }
+
+        return $left;
+    }
+
+    private function parseMulDiv(array $tokens, int &$pos): ?float
+    {
+        $left = $this->parseUnary($tokens, $pos);
+        if ($left === null) {
+            return null;
+        }
+
+        while ($pos < count($tokens) && in_array($tokens[$pos]['value'], ['*', '/'], true)) {
+            $op = $tokens[$pos]['value'];
+            $pos++;
+            $right = $this->parseUnary($tokens, $pos);
+            if ($right === null) {
+                return null;
+            }
+            if ($op === '/') {
+                if ($right == 0.0) {
+                    return null;
+                }
+                $left /= $right;
+            } else {
+                $left *= $right;
+            }
+        }
+
+        return $left;
+    }
+
+    private function parseUnary(array $tokens, int &$pos): ?float
+    {
+        if ($pos < count($tokens) && in_array($tokens[$pos]['value'], ['+', '-'], true)) {
+            $op = $tokens[$pos]['value'];
+            $pos++;
+            $val = $this->parseUnary($tokens, $pos);
+            if ($val === null) {
+                return null;
+            }
+            return $op === '-' ? -$val : $val;
+        }
+
+        return $this->parsePrimary($tokens, $pos);
+    }
+
+    private function parsePrimary(array $tokens, int &$pos): ?float
+    {
+        if ($pos >= count($tokens)) {
+            return null;
+        }
+
+        $tok = $tokens[$pos];
+        if ($tok['type'] === 'num') {
+            $pos++;
+            return $tok['value'];
+        }
+
+        if ($tok['value'] === '(') {
+            $pos++;
+            $val = $this->parseAddSub($tokens, $pos);
+            if ($val === null || $pos >= count($tokens) || $tokens[$pos]['value'] !== ')') {
+                return null;
+            }
+            $pos++;
+            return $val;
+        }
+
+        return null;
     }
 }
