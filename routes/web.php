@@ -5,6 +5,7 @@ use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\WorkController;
+use App\Http\Controllers\WorkTemplateImportController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\PublicBudgetController;
 use App\Http\Controllers\DashboardController;
@@ -60,6 +61,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Módulos Principales (Trabajos, Insumos/Recursos con edición, Presupuestos, Clientes)
     Route::resource('works', WorkController::class);
+    Route::post('/works/import/generate', [WorkTemplateImportController::class, 'generate'])
+        ->name('works.import.generate');
+    Route::post('/works/import/confirm', [WorkTemplateImportController::class, 'confirm'])
+        ->name('works.import.confirm');
+
     Route::resource('resources', ResourceController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('budgets', BudgetController::class);
     Route::resource('clients', ClientController::class)->only(['index', 'store', 'update', 'destroy']);

@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useTranslation } from '@/Hooks/useTranslation';
+import WorkAiImportModal from '@/Components/WorkAiImportModal';
 
 export default function Index({ auth, works }) {
     const { t } = useTranslation();
+    const [openAiModal, setOpenAiModal] = useState(false);
 
     return (
         <AuthenticatedLayout
@@ -14,12 +16,21 @@ export default function Index({ auth, works }) {
                     <h2 className="font-bold text-xl text-slate-900 tracking-tight">
                         {t('dashboard.worksCatalogTitle')}
                     </h2>
-                    <Link
-                        href={route('works.create')}
-                        className="w-full sm:w-auto text-center px-4 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-xl hover:bg-slate-800 transition shadow-sm"
-                    >
-                        + Nuevo Trabajo
-                    </Link>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                        <button
+                            type="button"
+                            onClick={() => setOpenAiModal(true)}
+                            className="w-full sm:w-auto text-center px-4 py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-500 transition shadow-sm"
+                        >
+                            + Crear con IA
+                        </button>
+                        <Link
+                            href={route('works.create')}
+                            className="w-full sm:w-auto text-center px-4 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-xl hover:bg-slate-800 transition shadow-sm"
+                        >
+                            + Nuevo Trabajo
+                        </Link>
+                    </div>
                 </div>
             }
         >
@@ -76,6 +87,18 @@ export default function Index({ auth, works }) {
                     )}
                 </div>
             </div>
+
+            <WorkAiImportModal
+                open={openAiModal}
+                onClose={() => setOpenAiModal(false)}
+                onSuccess={(data) => {
+                    if (data?.work_id) {
+                        router.visit(route('works.show', data.work_id));
+                    } else {
+                        router.reload({ only: ['works'] });
+                    }
+                }}
+            />
         </AuthenticatedLayout>
     );
 }
