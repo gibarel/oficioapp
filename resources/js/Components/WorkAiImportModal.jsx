@@ -456,11 +456,11 @@ export default function WorkAiImportModal({ open, onClose, onSuccess, categories
                                                     onChange={(e) => handleItemChange(idx, 'type', e.target.value)}
                                                     className="rounded border-gray-300 text-xs"
                                                 >
-                                                    <option value="material">material</option>
-                                                    <option value="labor">labor</option>
-                                                    <option value="asset">asset</option>
-                                                    <option value="service">service</option>
-                                                    <option value="extra">extra</option>
+                                                    <option value="material">Material</option>
+                                                    <option value="labor">Mano de obra</option>
+                                                    <option value="asset">Herramienta / Equipo</option>
+                                                    <option value="service">Servicio</option>
+                                                    <option value="extra">Extra</option>
                                                 </select>
                                             </td>
                                             <td className="py-2 pr-2">

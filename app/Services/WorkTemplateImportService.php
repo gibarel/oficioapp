@@ -8,8 +8,12 @@ use RuntimeException;
 
 class WorkTemplateImportService
 {
-    public function generateFromForm(array $form, string $currency = 'ARS', ?string $regionContext = null): array
-    {
+    public function generateFromForm(
+        array $form,
+        string $currency = 'ARS',
+        ?string $regionContext = null,
+        array $profileContext = []
+    ): array {
         $apiKey = config('services.gemini.api_key') ?? env('GEMINI_API_KEY');
         if (!$apiKey) {
             throw new RuntimeException('Falta configurar GEMINI_API_KEY en el servidor.');
@@ -21,15 +25,22 @@ class WorkTemplateImportService
         $wastePct = (int) ($form['waste_percent'] ?? 5);
 
         $systemPrompt = <<<PROMPT
-Sos un asistente técnico de construcción para OficioApp.
-Tu tarea es generar una plantilla base de TRABAJO (NO un presupuesto cerrado) en JSON estrictamente válido.
+Sos un asistente técnico multirrubro para OficioApp.
+OficioApp cubre cualquier oficio o reparación (construcción, plomería, electricidad, reparación de artefactos y electrodomésticos, herrería, carpintería, climatización, jardinería, limpieza técnica, informática, etc.), tanto para profesionales como para usuarios particulares.
+Tu tarea es generar una plantilla base de TRABAJO (NO un presupuesto cerrado) en JSON estrictamente válido, adaptada al rubro y al contexto del pedido.
 No inventes precios finales: si no conocés el precio unitario, usá 0.
+Regla crítica de ítems: generá SIEMPRE un insumo, repuesto, hora de mano de obra o herramienta por renglón. NUNCA combines dos materiales o repuestos distintos en un mismo ítem (por ejemplo, separá "Paja" y "Estiércol / bosta", o "Cable 2.5mm" y "Cinta aisladora", en objetos distintos con su unidad y fórmula).
 Usá SOLO las variables permitidas en "formula_expression": [%s].
 Operadores permitidos en fórmulas: +, -, *, /, paréntesis y números. Nada de funciones ni código.
-Aplicá un desperdicio orientativo del %d%% en materiales cuando corresponda.
+Aplicá un desperdicio o merma orientativa del %d%% únicamente en los ítems donde corresponda (por ejemplo, materiales a granel o cortes); en repuestos exactos, mano de obra o herramientas usá 0%% o fórmula directa.
 PROMPT;
 
         $systemPrompt = sprintf($systemPrompt, implode(', ', $variables), $wastePct);
+
+        $profileTrades = array_values(array_filter(array_map(
+            fn ($t) => trim((string) $t),
+            $profileContext['trades'] ?? []
+        )));
 
         $userPrompt = json_encode([
             'rubro' => $form['category'],
@@ -42,6 +53,11 @@ PROMPT;
             'observaciones' => $form['notes'] ?? null,
             'moneda_referencia' => $currency,
             'region' => $regionContext,
+            'perfil_usuario' => [
+                'rubros_habituales' => $profileTrades,
+                'tarifa_horaria_referencia' => $profileContext['hourly_rate'] ?? null,
+                'usa_datos_globales' => (bool) ($profileContext['show_global_data'] ?? true),
+            ],
             'schema_esperado' => [
                 'work' => [
                     'name' => 'string',
