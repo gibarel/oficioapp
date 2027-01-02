@@ -74,4 +74,9 @@ class Budget extends Model
     {
         return $this->belongsTo(Client::class);
     }
+
+    public function schedules(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WorkSchedule::class)->orderBy('date');
+    }
 }

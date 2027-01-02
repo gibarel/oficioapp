@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\ScheduleController;
 
 // Ruta raíz: Si está logueado va directo al dashboard, sino muestra la bienvenida
 Route::get('/', function () {
@@ -102,6 +103,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
             Route::get('/users/{user}', [AdminDashboardController::class, 'showUser'])->name('users.show');
         });
+
+        // Calendario y jornadas de ejecución (días no consecutivos / reprogramaciones)
+    Route::get('/calendar', [ScheduleController::class, 'index'])->name('calendar.index');
+    Route::post('/budgets/{budget}/schedules', [ScheduleController::class, 'store'])->name('schedules.store');
+    Route::patch('/schedules/{schedule}', [ScheduleController::class, 'update'])->name('schedules.update');
+    Route::delete('/schedules/{schedule}', [ScheduleController::class, 'destroy'])->name('schedules.destroy');
+
 });
 
 require __DIR__.'/auth.php';

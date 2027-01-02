@@ -4,7 +4,27 @@ import { Head, Link } from '@inertiajs/react';
 import { useTranslation } from '@/Hooks/useTranslation';
 import GeminiAssistantChat from '@/Components/GeminiAssistantChat';
 
-export default function Dashboard({ auth, stats, recentBudgets }) {
+const SCHEDULE_STATUS_BADGE = {
+    planned: 'bg-indigo-100 text-indigo-800',
+    done: 'bg-emerald-100 text-emerald-800',
+    postponed: 'bg-amber-100 text-amber-800',
+    cancelled: 'bg-slate-100 text-slate-600',
+};
+
+const SCHEDULE_STATUS_LABEL = {
+    planned: 'Planificada',
+    done: 'Realizada',
+    postponed: 'Pospuesta',
+    cancelled: 'Cancelada',
+};
+
+export default function Dashboard({
+    auth,
+    stats,
+    recentBudgets,
+    scheduleStats,
+    upcomingSchedules = [],
+}) {
     const user = auth?.user;
     const { t, locale } = useTranslation();
     const [isChatOpen, setIsChatOpen] = useState(false);
@@ -16,6 +36,10 @@ export default function Dashboard({ auth, stats, recentBudgets }) {
     const totalIncomes = Number(stats?.totalIncomesSum || 0);
     const totalExpenses = Number(stats?.totalExpensesSum || 0);
     const approvedProfit = Number(stats?.approvedProfitSum || 0);
+
+    const todayScheduled = Number(scheduleStats?.today || 0);
+    const upcomingWeekCount = Number(scheduleStats?.upcomingWeek || 0);
+    const postponedCount = Number(scheduleStats?.postponed || 0);
 
     return (
         <AuthenticatedLayout
@@ -145,7 +169,7 @@ export default function Dashboard({ auth, stats, recentBudgets }) {
                 </div>
 
                 {/* Accesos Rápidos */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <Link
                         href={route('budgets.create')}
                         className="p-4 bg-indigo-600 text-white rounded-2xl flex items-center justify-between hover:bg-indigo-700 transition shadow-sm"
@@ -155,6 +179,24 @@ export default function Dashboard({ auth, stats, recentBudgets }) {
                             <p className="text-xs text-indigo-100">{t('dashboard.createBudgetDesc')}</p>
                         </div>
                         <span className="text-xl font-bold">→</span>
+                    </Link>
+
+                    <Link
+                        href={route('calendar.index')}
+                        className="p-4 bg-white border border-slate-100 rounded-2xl flex items-center justify-between hover:bg-slate-50 transition shadow-sm"
+                    >
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <p className="font-bold text-sm text-slate-900">Calendario</p>
+                                {postponedCount > 0 && (
+                                    <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                                        {postponedCount}
+                                    </span>
+                                )}
+                            </div>
+                            <p className="text-xs text-slate-400">Jornadas y reprogramaciones</p>
+                        </div>
+                        <span className="text-lg text-slate-400">→</span>
                     </Link>
 
                     <Link
@@ -194,6 +236,84 @@ export default function Dashboard({ auth, stats, recentBudgets }) {
                         </div>
                         <span className="text-lg text-slate-400">→</span>
                     </Link>
+                </div>
+
+                {/* Agenda y Jornadas de Trabajo */}
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                    <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                        <div>
+                            <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
+                                Agenda y jornadas de trabajo
+                            </h3>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                                Días programados, no consecutivos y reprogramaciones por clima o imprevistos
+                            </p>
+                        </div>
+                        <Link
+                            href={route('calendar.index')}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 shrink-0"
+                        >
+                            Ver calendario →
+                        </Link>
+                    </div>
+
+                    <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
+                        <div className="p-3.5 sm:p-4 text-center">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hoy</span>
+                            <p className="text-lg sm:text-xl font-black font-mono text-indigo-600 mt-0.5">
+                                {todayScheduled}
+                            </p>
+                        </div>
+                        <div className="p-3.5 sm:p-4 text-center">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Próx. 7 días</span>
+                            <p className="text-lg sm:text-xl font-black font-mono text-slate-900 mt-0.5">
+                                {upcomingWeekCount}
+                            </p>
+                        </div>
+                        <div className="p-3.5 sm:p-4 text-center">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pospuestas</span>
+                            <p className="text-lg sm:text-xl font-black font-mono text-amber-600 mt-0.5">
+                                {postponedCount}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="divide-y divide-slate-100">
+                        {upcomingSchedules?.map((ev) => (
+                            <Link
+                                key={ev.id}
+                                href={route('calendar.index')}
+                                className="p-3.5 sm:px-5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition text-sm"
+                            >
+                                <div className="min-w-0 space-y-0.5">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="font-mono text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                                            {new Date(`${String(ev.date).slice(0, 10)}T12:00:00`).toLocaleDateString(currentDateLocale)}
+                                        </span>
+                                        <p className="font-semibold text-slate-900 truncate">
+                                            {ev.budget?.budget_number ? `#${ev.budget.budget_number}` : 'Presupuesto'}
+                                            {ev.budget?.client_name ? ` · ${ev.budget.client_name}` : ''}
+                                        </p>
+                                    </div>
+                                    {ev.notes && (
+                                        <p className="text-xs text-slate-400 truncate">{ev.notes}</p>
+                                    )}
+                                </div>
+
+                                <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-md shrink-0 ${
+                                    SCHEDULE_STATUS_BADGE[ev.status] || SCHEDULE_STATUS_BADGE.planned
+                                }`}>
+                                    {SCHEDULE_STATUS_LABEL[ev.status] || ev.status}
+                                </span>
+                            </Link>
+                        ))}
+
+                        {(!upcomingSchedules || upcomingSchedules.length === 0) && (
+                            <div className="p-6 text-center text-xs text-slate-400">
+                                No hay jornadas próximas cargadas. Podés agendarlas desde el calendario.
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* Presupuestos Recientes */}
