@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState, useMemo } from 'react';
 import { useTranslation } from '@/Hooks/useTranslation';
+import BudgetScheduleModal from '@/Components/BudgetScheduleModal';
 
 export default function Index({ auth, budgets = [] }) {
     const { flash } = usePage().props;
@@ -12,6 +13,8 @@ export default function Index({ auth, budgets = [] }) {
 
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [schedulingBudget, setSchedulingBudget] = useState(null);
+    const [notice, setNotice] = useState('');
 
     const filteredBudgets = useMemo(() => {
         return budgets.filter((budget) => {
@@ -69,9 +72,9 @@ export default function Index({ auth, budgets = [] }) {
             <Head title="Presupuestos" />
 
             <div className="py-6 max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6">
-                {flash?.success && (
+                {(flash?.success || notice) && (
                     <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm">
-                        {flash.success}
+                        {notice || flash.success}
                     </div>
                 )}
 
@@ -164,12 +167,21 @@ export default function Index({ auth, budgets = [] }) {
                                                 <span className="text-xs font-normal text-slate-400 ml-1">{budget.currency}</span>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-right font-medium">
-                                                <Link
-                                                    href={route('budgets.show', budget.id)}
-                                                    className="text-indigo-600 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl text-xs font-bold transition"
-                                                >
-                                                    Ver detalle
-                                                </Link>
+                                                <div className="inline-flex items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSchedulingBudget(budget)}
+                                                        className="text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                                    >
+                                                        Agendar
+                                                    </button>
+                                                    <Link
+                                                        href={route('budgets.show', budget.id)}
+                                                        className="text-indigo-600 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                                    >
+                                                        Ver detalle
+                                                    </Link>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))
@@ -185,6 +197,14 @@ export default function Index({ auth, budgets = [] }) {
                     </div>
                 </div>
             </div>
+
+            <BudgetScheduleModal
+                budget={schedulingBudget}
+                items={schedulingBudget?.items || []}
+                open={Boolean(schedulingBudget)}
+                onClose={() => setSchedulingBudget(null)}
+                onSaved={(data) => setNotice(data?.message || 'Jornadas agregadas al calendario.')}
+            />
         </AuthenticatedLayout>
     );
 }

@@ -56,6 +56,7 @@ class BudgetController extends Controller
                 ?: 'Presupuesto válido por 15 días. Pago 50% anticipo y 50% contra entrega.',
         ]);
     }
+
     public function store(Request $request, BudgetCalculationService $calculator)
     {
         $validated = $request->validate([
@@ -186,7 +187,7 @@ class BudgetController extends Controller
             abort(403, 'No autorizado.');
         }
 
-        $budget->load(['items', 'incomes', 'expenses']);
+        $budget->load(['items', 'incomes', 'expenses', 'schedules']);
 
         return Inertia::render('Budgets/Show', [
             'budget' => $budget,

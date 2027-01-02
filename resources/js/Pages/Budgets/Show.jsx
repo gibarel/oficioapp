@@ -1,7 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, useForm, router, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, router, usePage } from '@inertiajs/react';
 import { useTranslation } from '@/Hooks/useTranslation';
+import BudgetScheduleModal from '@/Components/BudgetScheduleModal';
+
+const SCHEDULE_STATUS_META = {
+    planned: { label: 'Planificada', cls: 'bg-indigo-100 text-indigo-800' },
+    done: { label: 'Realizada', cls: 'bg-emerald-100 text-emerald-800' },
+    postponed: { label: 'Pospuesta', cls: 'bg-amber-100 text-amber-800' },
+    cancelled: { label: 'Cancelada', cls: 'bg-slate-100 text-slate-600 line-through' },
+};
 
 export default function Show({ auth, budget }) {
     const { flash } = usePage().props;
@@ -12,6 +20,8 @@ export default function Show({ auth, budget }) {
     const currentDateLocale = dateLocaleMap[locale] || 'es-AR';
 
     const [activeModal, setActiveModal] = useState(null);
+    const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+    const [schedules, setSchedules] = useState(budget.schedules || []);
 
     const incomeForm = useForm({
         concept: `Cobro presupuesto #${budget.budget_number}`,
@@ -140,6 +150,15 @@ export default function Show({ auth, budget }) {
         });
     };
 
+    const handleSchedulesSaved = (data) => {
+        const created = Array.isArray(data?.schedules) ? data.schedules : [];
+        if (created.length > 0) {
+            setSchedules((prev) =>
+                [...prev, ...created].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+            );
+        }
+    };
+
     const getWhatsAppShareUrl = () => {
         const cleanPhone = budget.client_phone ? budget.client_phone.replace(/[^0-9]/g, '') : '';
         const publicUrl = route('public.budgets.show', budget.uuid);
@@ -168,6 +187,14 @@ export default function Show({ auth, budget }) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setScheduleModalOpen(true)}
+                            className="px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-sm font-semibold hover:bg-indigo-100 transition shadow-sm"
+                        >
+                            Agendar jornadas
+                        </button>
+
                         <a
                             href={getWhatsAppShareUrl()}
                             target="_blank"
@@ -346,6 +373,60 @@ export default function Show({ auth, budget }) {
                             </p>
                         </div>
                     </div>
+                </div>
+
+                {/* Jornadas programadas (no consecutivas / reprogramaciones) */}
+                <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-100 shadow-sm space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 className="text-base font-bold text-slate-900">Jornadas programadas</h3>
+                            <p className="text-xs text-slate-500">
+                                Días no consecutivos y reprogramaciones vinculadas a este presupuesto
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setScheduleModalOpen(true)}
+                                className="px-3.5 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold hover:bg-indigo-100 transition"
+                            >
+                                + Agendar días
+                            </button>
+                            <Link
+                                href={route('calendar.index')}
+                                className="px-3.5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition"
+                            >
+                                Abrir calendario
+                            </Link>
+                        </div>
+                    </div>
+
+                    {schedules.length > 0 ? (
+                        <div className="divide-y divide-slate-100 border-t border-slate-100 text-sm">
+                            {schedules.map((s) => {
+                                const meta = SCHEDULE_STATUS_META[s.status] || SCHEDULE_STATUS_META.planned;
+                                return (
+                                    <div key={s.id} className="py-2.5 flex items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <span className="font-mono text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded mr-2">
+                                                {new Date(`${String(s.date).slice(0, 10)}T12:00:00`).toLocaleDateString(currentDateLocale)}
+                                            </span>
+                                            {s.notes && (
+                                                <span className="text-xs text-slate-500 truncate">{s.notes}</span>
+                                            )}
+                                        </div>
+                                        <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-md shrink-0 ${meta.cls}`}>
+                                            {meta.label}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <p className="text-xs text-slate-400">
+                            Todavía no hay jornadas agendadas para este presupuesto.
+                        </p>
+                    )}
                 </div>
 
                 <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-100 shadow-sm space-y-5">
@@ -531,6 +612,14 @@ export default function Show({ auth, budget }) {
                     )}
                 </div>
             </div>
+
+            <BudgetScheduleModal
+                budget={budget}
+                items={budget.items || []}
+                open={scheduleModalOpen}
+                onClose={() => setScheduleModalOpen(false)}
+                onSaved={handleSchedulesSaved}
+            />
         </AuthenticatedLayout>
     );
 }
